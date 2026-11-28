@@ -550,8 +550,12 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
                 "{} version {} created",
                 snap.invoice_no, snap.version
             ));
-            // Offer to download straight away.
-            save_snapshot(ctx, snap);
+            // Phones show the invoice first (with a Download button); the desktop saves it straight away.
+            if ctx.platform.mobile {
+                crate::preview::show(ctx, snap, generated.version_id);
+            } else {
+                save_snapshot(ctx, snap);
+            }
         }
         Err(e) => {
             v.set_generate_visible(false);
@@ -581,7 +585,14 @@ pub fn download_version(ctx: &Rc<Ctx>, version_id: i64) {
     }
 }
 
-fn open_version(ctx: &Rc<Ctx>, version_id: i64) {
+pub fn open_version(ctx: &Rc<Ctx>, version_id: i64) {
+    if ctx.platform.mobile {
+        match ctx.with_conn(|c| invoices::load_version(c, version_id)) {
+            Ok(snap) => crate::preview::show(ctx, &snap, version_id),
+            Err(e) => ctx.fail(&e),
+        }
+        return;
+    }
     let result = ctx
         .with_conn(|c| invoices::load_version(c, version_id))
         .and_then(|snap| pdf::render_invoice(&snap).map(|b| (snap, b)));

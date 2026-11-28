@@ -23,6 +23,7 @@ slint = "1.18.1"
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.18.1", features = ["backend-android-activity-06"] }
+jni = "0.21"
 
 # ---------------------------------------------------------------------------
 # Android packaging (cargo-apk). Build with:
@@ -46,3 +47,15 @@ theme = "@android:style/Theme.Material.Light.NoActionBar"
 [package.metadata.android.application.activity]
 config_changes = "orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
 launch_mode = "singleTask"
+
+# Lets the app write to the shared Download folder (granted once in Settings).
+[[package.metadata.android.uses_permission]]
+name = "android.permission.MANAGE_EXTERNAL_STORAGE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WRITE_EXTERNAL_STORAGE"
+max_sdk_version = 29
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+max_sdk_version = 32

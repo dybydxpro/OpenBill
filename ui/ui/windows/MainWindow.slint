@@ -4,7 +4,7 @@ import {
     AppState, AuthState, DashboardState, OrdersState, OrderForm, OrderView, InvoicesState,
     CustomersState, TemplatesState, TemplateForm, ReportsState, SettingsState, Api,
     OrderRow, CustomerRow, TemplateRow, InvoiceRow, VersionRow, ItemRow, Kpi, Bar, NameTotal,
-    FilePicker, FileRow
+    FilePicker, FileRow, InvoiceDoc
 } from "../globals.slint";
 import { Btn, Icon, Modal } from "../components/widgets.slint";
 import { AuthScreen } from "../screens/auth.slint";
@@ -15,12 +15,13 @@ import { CustomersPage, CustomerDialog } from "../screens/customers.slint";
 import { TemplatesPage, TemplateEditPage } from "../screens/templates.slint";
 import { ReportsPage } from "../screens/reports.slint";
 import { SettingsPage } from "../screens/settings.slint";
+import { InvoicePreviewScreen } from "../screens/invoice-preview.slint";
 
 export {
     Theme, AppState, AuthState, DashboardState, OrdersState, OrderForm, OrderView, InvoicesState,
     CustomersState, TemplatesState, TemplateForm, ReportsState, SettingsState, Api,
     OrderRow, CustomerRow, TemplateRow, InvoiceRow, VersionRow, ItemRow, Kpi, Bar, NameTotal,
-    FilePicker, FileRow
+    FilePicker, FileRow, InvoiceDoc
 }
 
 struct NavEntry {
@@ -119,8 +120,8 @@ component Sidebar inherits Rectangle {
             Rectangle {
                 width: 36px;
                 height: 36px;
-                border-radius: 10px;
-                background: @linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+                border-radius: 16px;
+                background: @linear-gradient(135deg, #525252 0%, #171717 100%);
                 Icon {
                     source: Icons.invoice;
                     colorize: white;
@@ -322,7 +323,7 @@ component MoreRow inherits Rectangle {
             Rectangle {
                 width: 38px;
                 height: 38px;
-                border-radius: 10px;
+                border-radius: 16px;
                 background: root.danger ? Theme.danger-soft : Theme.primary-soft;
                 Icon {
                     source: root.icon;
@@ -487,7 +488,7 @@ component ConfirmDialog inherits Modal {
 
 component FilePickerDialog inherits Modal {
     title: FilePicker.title;
-    sub: "Files in the OpenBilling folder";
+    sub: "Files in Download and the OpenBilling folder";
     card-width: 520px;
     close => { Api.file-picker-cancel(); }
 
@@ -630,7 +631,7 @@ export component MainWindow inherits Window {
     // dialog closes) so Back keeps working.
     public function reclaim-focus() { keys.focus(); }
     property <bool> any-dialog: CustomersState.dialog-visible || OrderView.generate-visible
-        || FilePicker.visible || AppState.confirm-visible || AppState.more-open;
+        || FilePicker.visible || InvoiceDoc.visible || AppState.confirm-visible || AppState.more-open;
     changed any-dialog => { if !self.any-dialog { keys.focus(); } }
     changed page-key => { keys.focus(); }
     property <string> page-key: AppState.screen == "app" ? AppState.page : "";
@@ -665,6 +666,7 @@ export component MainWindow inherits Window {
 
             if CustomersState.dialog-visible: CustomerDialog { }
             if OrderView.generate-visible: GenerateInvoiceDialog { }
+            if InvoiceDoc.visible: InvoicePreviewScreen { }
             if FilePicker.visible: FilePickerDialog { }
             if AppState.confirm-visible: ConfirmDialog { }
 

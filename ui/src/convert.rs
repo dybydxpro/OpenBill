@@ -135,3 +135,12 @@ mod tests {
         assert_eq!(super::initials(""), "");
     }
 }
+
+/// A stored template logo as a Slint image; `None` if there is none.
+pub fn logo_image(stored: &str) -> Option<slint::Image> {
+    let px = app_core::logo::decode(stored)?;
+    let buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(
+        &px.rgb, px.width, px.height,
+    );
+    Some(slint::Image::from_rgb8(buffer))
+}

@@ -33,7 +33,7 @@ component TemplateCard inherits Rectangle {
                             Rectangle {
                                 width: dt.preferred-width + 14px;
                                 height: 20px;
-                                border-radius: 10px;
+                                border-radius: 16px;
                                 background: Theme.primary-soft;
                                 dt := Text { text: "Default"; font-size: Theme.font-xs; font-weight: 700; color: Theme.primary; }
                             }
@@ -150,6 +150,7 @@ component InvoicePreview inherits Rectangle {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
+                    if TemplateForm.has-logo: Image { source: TemplateForm.logo; height: 26px; image-fit: contain; horizontal-alignment: left; }
                     Text { text: TemplateForm.business-name == "" ? "Business name" : TemplateForm.business-name; font-weight: 700; font-size: 14px; color: Theme.text; overflow: elide; }
                     Text { text: TemplateForm.address; font-size: 10px; color: Theme.text-muted; wrap: word-wrap; max-height: 40px; }
                 }
@@ -229,6 +230,53 @@ component TemplateFormBody inherits VerticalLayout {
 
     Card {
         SectionTitle { text: "Business details"; sub: "Printed at the top of every invoice."; }
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 96px;
+                height: 64px;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: white;
+                clip: true;
+                if TemplateForm.has-logo: Image {
+                    source: TemplateForm.logo;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    image-fit: contain;
+                }
+                if !TemplateForm.has-logo: Text {
+                    text: "No logo";
+                    font-size: Theme.font-xs;
+                    color: Theme.text-subtle;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Label { text: "Logo"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn {
+                        text: TemplateForm.has-logo ? "Change" : "Add logo";
+                        icon: Icons.upload;
+                        kind: "secondary";
+                        small: true;
+                        clicked => { Api.template-pick-logo(); }
+                    }
+                    if TemplateForm.has-logo: Btn {
+                        text: "Remove";
+                        kind: "danger-ghost";
+                        small: true;
+                        clicked => { Api.template-remove-logo(); }
+                    }
+                }
+            }
+        }
         Field { label: "Business name *"; text <=> TemplateForm.business-name; }
         AreaField { label: "Address"; text <=> TemplateForm.address; box-height: 70px; }
         HorizontalLayout {
@@ -267,19 +315,19 @@ component TemplateFormBody inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 10px;
                 for s in [
-                    { hex: "#4F46E5", c: #4f46e5 },
+                    { hex: "#171717", c: #171717 },
+                    { hex: "#525252", c: #525252 },
                     { hex: "#0EA5E9", c: #0ea5e9 },
                     { hex: "#059669", c: #059669 },
                     { hex: "#D97706", c: #d97706 },
                     { hex: "#DC2626", c: #dc2626 },
                     { hex: "#DB2777", c: #db2777 },
-                    { hex: "#0F172A", c: #0f172a },
                 ]: VerticalLayout {
                     alignment: center;
                     Swatch { hex: s.hex; c: s.c; }
                 }
                 Field {
-                    placeholder: "#4F46E5";
+                    placeholder: "#171717";
                     text <=> TemplateForm.accent;
                     edited => { Api.template-accent-edited(); }
                 }

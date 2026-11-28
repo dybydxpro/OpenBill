@@ -8,6 +8,7 @@ pub mod customers;
 pub mod db;
 pub mod error;
 pub mod invoices;
+pub mod logo;
 pub mod money;
 pub mod orders;
 pub mod pdf;

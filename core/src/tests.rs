@@ -270,3 +270,31 @@ fn backup_and_restore_round_trip() {
     assert!(app.restore_backup(&junk).is_err());
     assert_eq!(customers::list(app.conn(), "").unwrap().len(), 1);
 }
+
+#[test]
+fn logo_is_embedded_in_pdf_and_snapshot() {
+    use image::{DynamicImage, Rgba, RgbaImage};
+    let app = App::open_in_memory().unwrap();
+    let c = app.conn();
+    let mut png = Vec::new();
+    DynamicImage::ImageRgba8(RgbaImage::from_pixel(300, 120, Rgba([20, 90, 200, 255])))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+
+    let mut t = templates::get_default(c).unwrap().template;
+    t.business.logo = crate::logo::from_file_bytes(&png).unwrap();
+    let id = templates::default_id(c).unwrap();
+    templates::update(c, id, &t.to_xml().unwrap()).unwrap();
+
+    let cust = customer(&app, "Logo");
+    let oid = orders::create(c, &order_input(cust, "2026-03-10")).unwrap();
+    let g = invoices::generate(c, oid, "").unwrap();
+    assert!(!g.snapshot.template.business.logo.is_empty());
+
+    let with_logo = pdf::render_invoice(&g.snapshot).unwrap();
+    let mut plain = g.snapshot.clone();
+    plain.template.business.logo.clear();
+    let without = pdf::render_invoice(&plain).unwrap();
+    assert!(with_logo.len() > without.len() + 10_000);
+}
+

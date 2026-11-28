@@ -6,7 +6,7 @@ use app_core::{CoreError, Result};
 use slint::{ComponentHandle, SharedString};
 use std::rc::Rc;
 
-use crate::convert::{hex_color, model, template_row};
+use crate::convert::{hex_color, logo_image, model, template_row};
 use crate::ctx::Ctx;
 use crate::{Api, AppState, TemplateForm, TemplatesState, files, nav};
 
@@ -89,6 +89,10 @@ pub fn init(ctx: &Rc<Ctx>) {
         }
     });
     let c = ctx.clone();
+    api.on_template_pick_logo(move || pick_logo(&c));
+    let c = ctx.clone();
+    api.on_template_remove_logo(move || remove_logo(&c));
+    let c = ctx.clone();
     api.on_template_save(move || save(&c));
     let c = ctx.clone();
     api.on_template_cancel(move || nav::navigate(&c, "templates"));
@@ -137,7 +141,7 @@ fn fill_form(f: &TemplateForm, t: &InvoiceTemplate) {
     f.set_payment(t.footer.payment_instructions.as_str().into());
 }
 
-fn template_from_form(f: &TemplateForm) -> Result<InvoiceTemplate> {
+fn template_from_form(f: &TemplateForm, logo: &str) -> Result<InvoiceTemplate> {
     let days_text = f.get_terms_days();
     let days = if days_text.trim().is_empty() {
         0
@@ -156,6 +160,7 @@ fn template_from_form(f: &TemplateForm) -> Result<InvoiceTemplate> {
             email: f.get_email().trim().to_string(),
             website: f.get_website().trim().to_string(),
             tax_id: f.get_tax_id().trim().to_string(),
+            logo: logo.to_string(),
         },
         settings: TemplateSettings {
             title: f.get_title().trim().to_string(),
@@ -183,13 +188,62 @@ fn current_xml(ctx: &Ctx) -> Result<(InvoiceTemplate, String)> {
     let f = ui_.global::<TemplateForm>();
     if f.get_tab() == "xml" {
         let xml = f.get_xml().to_string();
-        let t = InvoiceTemplate::from_xml(&xml)?;
+        let mut t = InvoiceTemplate::from_xml(&xml)?;
+        // The logo isn't shown in the XML tab; it travels separately.
+        t.business.logo = ctx.logo.borrow().clone();
+        let xml = t.to_xml()?;
         Ok((t, xml))
     } else {
-        let t = template_from_form(&f)?;
+        let t = template_from_form(&f, &ctx.logo.borrow())?;
         let xml = t.to_xml()?;
         Ok((t, xml))
     }
+}
+
+/// XML for the editor's XML tab. The logo is left out because a wall of base64
+/// is useless to edit by hand; it stays attached via [`Ctx::logo`].
+fn display_xml(t: &InvoiceTemplate) -> String {
+    let mut t = t.clone();
+    t.business.logo.clear();
+    t.to_xml().unwrap_or_default()
+}
+
+fn show_logo(f: &TemplateForm, stored: &str) {
+    match logo_image(stored) {
+        Some(img) => {
+            f.set_logo(img);
+            f.set_has_logo(true);
+        }
+        None => {
+            f.set_logo(Default::default());
+            f.set_has_logo(false);
+        }
+    }
+}
+
+fn pick_logo(ctx: &Rc<Ctx>) {
+    files::pick(
+        ctx,
+        "Choose a logo",
+        ("Picture", &["png", "jpg", "jpeg"]),
+        |ctx, path| {
+            let result = std::fs::read(&path)
+                .map_err(CoreError::from)
+                .and_then(|bytes| app_core::logo::from_file_bytes(&bytes));
+            match result {
+                Ok(stored) => {
+                    show_logo(&ctx.ui().global::<TemplateForm>(), &stored);
+                    *ctx.logo.borrow_mut() = stored;
+                }
+                Err(e) => ctx.fail(&e),
+            }
+        },
+    );
+}
+
+fn remove_logo(ctx: &Ctx) {
+    ctx.logo.borrow_mut().clear();
+    show_logo(&ctx.ui().global::<TemplateForm>(), "");
 }
 
 fn open_editor(ctx: &Rc<Ctx>, id: i64, t: &InvoiceTemplate) {
@@ -198,7 +252,9 @@ fn open_editor(ctx: &Rc<Ctx>, id: i64, t: &InvoiceTemplate) {
     f.set_id(id as i32);
     f.set_tab("form".into());
     f.set_error(SharedString::new());
-    f.set_xml(t.to_xml().unwrap_or_default().into());
+    *ctx.logo.borrow_mut() = t.business.logo.clone();
+    f.set_xml(display_xml(t).into());
+    show_logo(&f, &t.business.logo);
     fill_form(&f, t);
     ui.global::<AppState>().set_page("template-edit".into());
 }
@@ -212,9 +268,9 @@ fn switch_tab(ctx: &Rc<Ctx>, tab: &str) {
     // Carry edits across tabs; refuse to switch while the source is invalid
     // so nothing the user typed is silently lost.
     match current_xml(ctx) {
-        Ok((t, xml)) => {
+        Ok((t, _)) => {
             if tab == "xml" {
-                f.set_xml(xml.into());
+                f.set_xml(display_xml(&t).into());
             } else {
                 fill_form(&f, &t);
             }

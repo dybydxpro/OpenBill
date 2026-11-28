@@ -73,6 +73,11 @@ fn back(ctx: &Rc<Ctx>) -> bool {
     let ui = ctx.ui();
     let state = ui.global::<AppState>();
 
+    if ui.global::<crate::InvoiceDoc>().get_visible() {
+        crate::preview::close(ctx);
+        return true;
+    }
+
     if state.get_more_open() {
         state.set_more_open(false);
         return true;

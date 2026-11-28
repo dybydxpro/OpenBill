@@ -12,6 +12,13 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     api.on_invoices_search(move || refresh(&c));
     let c = ctx.clone();
+    api.on_open_latest(move |invoice_id| {
+        match c.with_conn(|conn| invoices::latest_version_id(conn, invoice_id as i64)) {
+            Ok(vid) => orders_ui::open_version(&c, vid),
+            Err(e) => c.fail(&e),
+        }
+    });
+    let c = ctx.clone();
     api.on_download_latest(move |invoice_id| {
         match c.with_conn(|conn| invoices::latest_version_id(conn, invoice_id as i64)) {
             Ok(vid) => orders_ui::download_version(&c, vid),

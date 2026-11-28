@@ -237,6 +237,8 @@ export global TemplateForm {
     in-out property <string> email;
     in-out property <string> website;
     in-out property <string> tax-id;
+    in-out property <image> logo;
+    in-out property <bool> has-logo: false;
     in-out property <string> title;
     in-out property <string> currency-code;
     in-out property <string> currency-symbol;
@@ -245,7 +247,7 @@ export global TemplateForm {
     in-out property <string> tax-rate;
     in-out property <string> terms-days;
     in-out property <string> accent;
-    in-out property <color> accent-preview: #4f46e5;
+    in-out property <color> accent-preview: #171717;
     in-out property <string> notes;
     in-out property <string> terms;
     in-out property <string> payment;
@@ -325,6 +327,7 @@ export global Api {
     callback invoices-search();
     callback download-version(int);
     callback open-version(int);
+    callback open-latest(int);          // invoice id
     callback download-latest(int);      // invoice id
 
     // Customers
@@ -346,6 +349,8 @@ export global Api {
     callback export-template(int);
     callback template-tab(string);
     callback template-accent-edited();
+    callback template-pick-logo();
+    callback template-remove-logo();
     callback template-save();
     callback template-cancel();
     callback template-export-current();
@@ -369,4 +374,34 @@ export global FilePicker {
     in-out property <string> title;
     in-out property <[FileRow]> files;
     in-out property <string> empty-text;
+}
+
+// In-app invoice preview (mobile): a read-only copy of one invoice version.
+export global InvoiceDoc {
+    in-out property <bool> visible: false;
+    in-out property <int> version-id: 0;
+    in-out property <color> accent: #171717;
+    in-out property <image> logo;
+    in-out property <bool> has-logo: false;
+    in-out property <string> business-name;
+    in-out property <string> business-details;   // address, phone, email... one per line
+    in-out property <string> title;
+    in-out property <[string]> meta-labels;
+    in-out property <[string]> meta-values;
+    in-out property <bool> paid: false;
+    in-out property <string> customer-name;
+    in-out property <string> customer-details;
+    in-out property <[ItemRow]> items;
+    in-out property <string> subtotal;
+    in-out property <bool> has-discount: false;
+    in-out property <string> discount;
+    in-out property <bool> has-tax: false;
+    in-out property <string> tax-label;
+    in-out property <string> tax;
+    in-out property <string> total;
+    in-out property <string> notes;
+    in-out property <string> payment;
+    in-out property <string> terms;
+    in-out property <string> footer-note;
+    in-out property <string> file-name;
 }

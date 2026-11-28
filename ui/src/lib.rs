@@ -18,11 +18,12 @@ mod files;
 mod invoices_ui;
 mod nav;
 mod orders_ui;
+mod preview;
 mod reports_ui;
 mod settings_ui;
 mod templates_ui;
 
-pub use files::{FileAccess, Platform};
+pub use files::{FileAccess, Platform, PublicDownloads};
 
 slint::include_modules!();
 

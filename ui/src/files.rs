@@ -24,6 +24,24 @@ pub struct Platform {
     pub mobile: bool,
     /// Initial window size in logical pixels (used by the phone-sized preview).
     pub window_size: Option<(f32, f32)>,
+    /// Android: the shared Download folder (needs "All files access").
+    pub public_downloads: Option<PublicDownloads>,
+}
+
+/// The shared Download folder on Android. Writing there needs the user to
+/// grant "All files access" once; until then files go to the app folder.
+pub struct PublicDownloads {
+    pub dir: PathBuf,
+    pub has_access: fn() -> bool,
+    /// Opens the system screen where the user grants access.
+    pub request_access: fn(),
+}
+
+impl PublicDownloads {
+    /// The folder to use right now: Download when allowed, otherwise `None`.
+    fn usable(&self) -> Option<&Path> {
+        (self.has_access)().then_some(self.dir.as_path())
+    }
 }
 
 pub enum FileAccess {
@@ -60,6 +78,7 @@ impl Platform {
             files: FileAccess::Native,
             mobile: false,
             window_size: None,
+            public_downloads: None,
         }
     }
 
@@ -123,19 +142,54 @@ pub fn choose_save_path(
         }
         FileAccess::Folder(dir) => {
             let _ = (title, filter);
-            if let Err(e) = std::fs::create_dir_all(dir) {
+            let dir = save_dir(ctx, dir);
+            if let Err(e) = std::fs::create_dir_all(&dir) {
                 ctx.toast("error", format!("Couldn't create the export folder: {e}"));
                 return None;
             }
-            unique_path(dir, file_name)
+            unique_path(&dir, file_name)
         }
     })
+}
+
+/// Where a new file goes on a phone: the shared Download folder when we may
+/// write there, otherwise the app's own export folder.
+fn save_dir(ctx: &Ctx, app_folder: &Path) -> PathBuf {
+    if let Some(public) = &ctx.platform.public_downloads {
+        if let Some(dir) = public.usable() {
+            return dir.to_path_buf();
+        }
+        (public.request_access)();
+        ctx.toast(
+            "info",
+            "Allow “All files access” for OpenBilling so files can be saved to Download. Saved in the app folder for now.",
+        );
+    }
+    app_folder.to_path_buf()
+}
+
+/// Folders the in-app file picker looks in.
+fn pick_dirs(ctx: &Ctx, app_folder: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(dir) = ctx.platform.public_downloads.as_ref().and_then(|p| p.usable()) {
+        dirs.push(dir.to_path_buf());
+    }
+    dirs.push(app_folder.to_path_buf());
+    dirs
 }
 
 /// Short description of where a file went, for toasts.
 pub fn saved_label(ctx: &Ctx, path: &Path) -> String {
     match &ctx.platform.files {
-        FileAccess::Folder(_) => format!("OpenBilling/{}", display_name(path)),
+        FileAccess::Folder(_) => {
+            let in_downloads = ctx
+                .platform
+                .public_downloads
+                .as_ref()
+                .is_some_and(|p| path.starts_with(&p.dir));
+            let folder = if in_downloads { "Download" } else { "OpenBilling" };
+            format!("{folder}/{}", display_name(path))
+        }
         #[cfg(feature = "desktop")]
         FileAccess::Native => display_name(path),
     }
@@ -187,8 +241,10 @@ pub fn pick(
         }
         FileAccess::Folder(dir) => {
             let _ = std::fs::create_dir_all(dir);
-            let mut files: Vec<(PathBuf, std::fs::Metadata)> = std::fs::read_dir(dir)
-                .map(|entries| {
+            let mut files: Vec<(PathBuf, std::fs::Metadata)> = pick_dirs(ctx, dir)
+                .iter()
+                .filter_map(|d| std::fs::read_dir(d).ok())
+                .flat_map(|entries| {
                     entries
                         .filter_map(Result::ok)
                         .filter_map(|e| e.metadata().ok().map(|m| (e.path(), m)))
@@ -198,9 +254,9 @@ pub fn pick(
                                     filter.1.iter().any(|f| ext.eq_ignore_ascii_case(f))
                                 })
                         })
-                        .collect()
+                        .collect::<Vec<_>>()
                 })
-                .unwrap_or_default();
+                .collect();
             files.sort_by_key(|(_, m)| std::cmp::Reverse(m.modified().ok()));
 
             let rows: Vec<FileRow> = files
@@ -227,7 +283,7 @@ pub fn pick(
             fp.set_files(model(rows));
             fp.set_empty_text(
                 format!(
-                    "No {} files yet. Copy one into the OpenBilling folder, then try again.",
+                    "No {} files yet. Copy one into your Download folder or the folder below, then try again.",
                     filter
                         .1
                         .iter()

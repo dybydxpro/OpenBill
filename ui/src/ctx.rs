@@ -46,6 +46,8 @@ pub struct Ctx {
     pub pending_confirm: RefCell<Option<ConfirmAction>>,
     pub toast_timer: Timer,
     pub pending_pick: RefCell<Option<PendingPick>>,
+    /// Logo (base64 PNG) of the template being edited.
+    pub logo: RefCell<String>,
 }
 
 impl Ctx {
@@ -65,6 +67,7 @@ impl Ctx {
             pending_confirm: RefCell::default(),
             toast_timer: Timer::default(),
             pending_pick: RefCell::default(),
+            logo: RefCell::default(),
         })
     }
 

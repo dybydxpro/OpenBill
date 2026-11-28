@@ -3,12 +3,14 @@
 //! other characters are replaced with `?`.
 
 use printpdf::{
+    ColorBits, ColorSpace, Image, ImageTransform, ImageXObject, Px,
     BuiltinFont, Color, IndirectFontRef, Line, Mm, PdfDocument, PdfDocumentReference,
     PdfLayerReference, Point, Rect, Rgb,
 };
 
 use crate::error::{CoreError, Result};
 use crate::invoices::InvoiceSnapshot;
+use crate::logo;
 use crate::money::{format_money, format_percent, format_quantity};
 use crate::orders::OrderStatus;
 use crate::templates::parse_hex_color;
@@ -18,6 +20,10 @@ const PAGE_H: f32 = 297.0;
 const MARGIN: f32 = 18.0;
 const RIGHT: f32 = PAGE_W - MARGIN;
 const ROW_H: f32 = 7.5;
+const LOGO_DPI: f32 = 300.0;
+/// Largest area the logo may fill on the page, in millimetres.
+const LOGO_MAX_W: f32 = 55.0;
+const LOGO_MAX_H: f32 = 22.0;
 /// Lowest y an item row may use before a page break.
 const TABLE_BOTTOM: f32 = 30.0;
 
@@ -102,8 +108,37 @@ pub fn render_invoice(inv: &InvoiceSnapshot) -> Result<Vec<u8>> {
     // --- Header band -------------------------------------------------------
     pen.rect(0.0, PAGE_H - 6.0, PAGE_W, PAGE_H, accent);
 
-    // Business block (left)
+    // Logo (top left), then the business block below it
     let mut y = PAGE_H - 22.0;
+    if let Some(logo) = logo::decode(&t.business.logo) {
+        let (w_mm, h_mm) = logo_size(logo.width, logo.height);
+        let bottom = PAGE_H - 12.0 - h_mm;
+        let (width, height) = (logo.width as usize, logo.height as usize);
+        Image::from(ImageXObject {
+            width: Px(width),
+            height: Px(height),
+            color_space: ColorSpace::Rgb,
+            bits_per_component: ColorBits::Bit8,
+            interpolate: true,
+            image_data: logo.rgb,
+            image_filter: None,
+            smask: None,
+            clipping_bbox: None,
+        })
+        .add_to_layer(
+            pen.layer.clone(),
+            ImageTransform {
+                translate_x: Some(Mm(MARGIN)),
+                translate_y: Some(Mm(bottom)),
+                // At LOGO_DPI the image is `px / dpi` inches wide; scale to the target size.
+                scale_x: Some(w_mm / (logo.width as f32 / LOGO_DPI * 25.4)),
+                scale_y: Some(h_mm / (logo.height as f32 / LOGO_DPI * 25.4)),
+                dpi: Some(LOGO_DPI),
+                ..Default::default()
+            },
+        );
+        y = bottom - 8.0;
+    }
     for line in wrap(&t.business.name, 18.0, 105.0, true) {
         pen.text(&line, 18.0, MARGIN, y, true, INK);
         y -= 7.0;
@@ -312,6 +347,13 @@ pub fn render_invoice(inv: &InvoiceSnapshot) -> Result<Vec<u8>> {
     }
 
     doc.save_to_bytes().map_err(pdf_err)
+}
+
+/// Size in mm of a logo fitted into the logo box, keeping its proportions.
+pub fn logo_size(px_w: u32, px_h: u32) -> (f32, f32) {
+    let (w, h) = (px_w.max(1) as f32, px_h.max(1) as f32);
+    let scale = (LOGO_MAX_W / w).min(LOGO_MAX_H / h);
+    (w * scale, h * scale)
 }
 
 fn version_tag(inv: &InvoiceSnapshot) -> String {

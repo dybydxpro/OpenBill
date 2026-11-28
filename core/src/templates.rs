@@ -42,6 +42,9 @@ pub struct Business {
     pub website: String,
     #[serde(default)]
     pub tax_id: String,
+    /// Logo as base64-encoded PNG (see [`crate::logo`]); empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub logo: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,7 +72,7 @@ impl Default for TemplateSettings {
             tax_label: "Tax".into(),
             default_tax_rate: 0.0,
             payment_terms_days: 14,
-            accent_color: "#4F46E5".into(),
+            accent_color: "#171717".into(),
         }
     }
 }
@@ -98,6 +101,7 @@ impl Default for InvoiceTemplate {
                 email: String::new(),
                 website: String::new(),
                 tax_id: String::new(),
+                logo: String::new(),
             },
             settings: TemplateSettings::default(),
             footer: Footer {
@@ -139,7 +143,7 @@ impl InvoiceTemplate {
             return invalid("Payment terms must be 365 days or fewer.");
         }
         if parse_hex_color(&s.accent_color).is_none() {
-            return invalid("Accent color must look like #4F46E5.");
+            return invalid("Accent color must look like #171717.");
         }
         Ok(())
     }

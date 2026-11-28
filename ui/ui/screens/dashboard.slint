@@ -27,7 +27,7 @@ export component BarChart inherits Rectangle {
                     width: Theme.compact ? 22px : 36px;
                     height: max(4px, root.chart-height * bar.ratio);
                     border-radius: 6px;
-                    background: bar.ratio > 0 ? @linear-gradient(180deg, #6366f1 0%, #4f46e5 100%) : Theme.neutral-soft;
+                    background: bar.ratio > 0 ? @linear-gradient(180deg, #525252 0%, #171717 100%) : Theme.neutral-soft;
                     animate height { duration: 500ms; easing: ease-out; }
                 }
             }
