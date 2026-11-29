@@ -36,5 +36,5 @@ targets:
           PROFILE=$([ "$CONFIGURATION" = "Release" ] && echo release || echo debug)
           FLAG=$([ "$PROFILE" = "release" ] && echo --release || echo "")
           cd "$SRCROOT/../.."
-          cargo build -p app-mobile --bin openbilling-mobile --target "$TARGET" $FLAG
+          cargo build -p openbilling-mobile --target "$TARGET" $FLAG
           cp "target/$TARGET/$PROFILE/openbilling-mobile" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"

@@ -1,0 +1,16 @@
+[package]
+name = "openbilling-mobile"
+description = "OpenBilling iOS executable, and a phone-sized desktop preview of the mobile app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Kept out of `app-mobile` so `cargo apk build` there only sees the Android
+# library (cargo-apk tries to package every binary and fails on them).
+[[bin]]
+name = "openbilling-mobile"
+path = "src/main.rs"
+
+[dependencies]
+app-mobile = { path = ".." }

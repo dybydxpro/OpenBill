@@ -7,7 +7,7 @@ points and the packaging files.
 | File | Purpose |
 |------|---------|
 | `src/lib.rs` | `android_main` (Android entry point) and `run()` shared by all platforms |
-| `src/main.rs` | iOS entry point. On Windows, macOS or Linux it opens a phone-sized preview |
+| `launcher/` | Package `openbilling-mobile`: the iOS executable. On Windows, macOS or Linux it opens a phone-sized preview. Kept separate because cargo-apk can't package a binary |
 | `src/android.rs`, `src/android/biometric.rs` | Android storage access and the biometric prompt (JNI) |
 | `java/` | `BiometricBridge.java`, compiled to a `.dex` by `build.rs` and loaded at runtime |
 | `android/res` | Android launcher icons |
@@ -48,8 +48,8 @@ points and the packaging files.
 ## Preview on a computer
 
 ```sh
-cargo run -p app-mobile                          # phone-sized window, data in ./mobile-preview-data
-OPENBILLING_DATA_DIR=./demo-data cargo run -p app-mobile
+cargo run -p openbilling-mobile                   # phone-sized window, data in ./mobile-preview-data
+OPENBILLING_DATA_DIR=./demo-data cargo run -p openbilling-mobile
 ```
 
 ## Android
@@ -96,31 +96,72 @@ ignores SDK platform folders it can't parse, such as `android-36.1`.
 Build and install (run these in `mobile/`):
 
 ```sh
-cargo apk run --lib --target x86_64-linux-android     # emulator
-cargo apk run --lib --target aarch64-linux-android    # phone over USB
-cargo apk build --lib --release                       # APKs for both ABIs in target/release/apk/
+cargo apk run                                  # phone over USB (arm64)
+cargo apk run --target x86_64-linux-android    # emulator
+cargo apk build                                # debug APK in target/debug/apk/
+cargo apk build --release                      # release APK in target/release/apk/
 ```
 
-Release builds need a signing key. Pass it through environment variables, so
-no key path or password ends up in the repository:
+### Release signing key
 
-```sh
-export CARGO_APK_RELEASE_KEYSTORE=/path/to/release.keystore
-export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=...
-cargo apk build --lib --release --target aarch64-linux-android
-```
+Debug builds are signed automatically, but release builds need your own key.
+Without one, `cargo apk build --release` compiles everything and then stops
+with `Configure a release keystore via [package.metadata.android.signing.release]`.
+Create the key once, outside the repository, and pass it to cargo-apk through
+environment variables, so no key path or password ends up in git.
 
-With no `--target`, `cargo apk build` packages every target in
-`build_targets` (arm64-v8a and x86_64) into one APK. 32-bit ARM (armeabi-v7a)
-isn't supported: Slint's Skia renderer has no prebuilt binaries for it, and
-Google Play requires 64-bit builds anyway.
+1. Create the keystore (`keytool` comes with the JDK). It asks for a
+   password. Use **letters and digits only**: on Windows the password is
+   passed through `apksigner.bat`, which mangles `%`, `^`, `&` and `!`.
 
-Debug builds use `~/.android/debug.keystore`. A debug APK is about 130–170 MB
-per ABI: the code is unoptimised, although dependencies carry no debug info
-and the library is stripped of debug sections (`strip = "strip"` above).
-Without `--target` it contains both ABIs, so roughly double that. A release
-APK is about 20 MB. Use `--release` for anything you install for real or
-share.
+   ```sh
+   keytool -genkeypair -keystore ~/.android/openbilling-release.keystore -storetype PKCS12 -alias openbilling -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBilling"
+   ```
+
+   ```powershell
+   keytool -genkeypair -keystore "$env:USERPROFILE\.android\openbilling-release.keystore" -storetype PKCS12 -alias openbilling -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBilling"
+   ```
+
+2. Set **both** variables (cargo-apk refuses a release keystore without its
+   password).
+
+   Linux / macOS (add to your shell profile):
+
+   ```sh
+   export CARGO_APK_RELEASE_KEYSTORE=$HOME/.android/openbilling-release.keystore
+   export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=your-password
+   ```
+
+   Windows (PowerShell, persists for your user; then open a new terminal):
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE", "$env:USERPROFILE\.android\openbilling-release.keystore", "User")
+   [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE_PASSWORD", "your-password", "User")
+   ```
+
+3. Back up the keystore file and its password. Android installs an update
+   over an existing install only if both are signed with the same key. With a
+   new key, users have to uninstall first, which deletes the app's database.
+
+Then run `cargo apk build --release` again. Compiled code is cached, so
+after a failed signing step only the packaging runs again.
+
+`build_targets` in `Cargo.toml` is arm64 (`aarch64-linux-android`) only, which
+covers phones. Each extra ABI is a complete second build and doubles the APK,
+so x86_64 (emulator, some Chromebooks) is built only when you pass
+`--target x86_64-linux-android`; add it to `build_targets` if a release
+should include it. 32-bit ARM (armeabi-v7a) isn't supported: Slint's Skia
+renderer has no prebuilt binaries for it, and Google Play requires 64-bit
+builds anyway.
+
+**Size and build time.** A debug APK is about 130 MB: the code is
+unoptimised, although dependencies carry no debug info and the library is
+stripped of debug sections (`strip = "strip"` above). A release APK is about
+20 MB; use `--release` for anything you install for real or share. The first
+build compiles every dependency for Android and takes several minutes (more
+for `--release`, which uses LTO). After that only changed crates rebuild, so
+keep the `target/` folder between builds. Debug builds are signed with
+`~/.android/debug.keystore`.
 
 To try biometric unlock on the emulator: set a screen lock (`adb shell
 locksettings set-pin 1111`), enrol a fingerprint in Settings > Security
