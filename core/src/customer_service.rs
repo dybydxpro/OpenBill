@@ -1,7 +1,7 @@
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::db::now_string;
-use crate::error::{CoreError, Result, invalid};
+use crate::error::{CoreError, FieldErrors, Result, invalid};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CustomerInput {
@@ -26,15 +26,17 @@ pub struct Customer {
 }
 
 impl CustomerInput {
-    fn validate(&self) -> Result<()> {
+    /// Field keys: `name`, `email`.
+    pub fn validate(&self) -> Result<()> {
+        let mut errors = FieldErrors::default();
         if self.name.trim().is_empty() {
-            return invalid("Customer name is required.");
+            errors.add("name", "Enter the customer's name.");
         }
         let email = self.email.trim();
         if !email.is_empty() && (!email.contains('@') || email.contains(' ')) {
-            return invalid("That email address doesn't look right.");
+            errors.add("email", "Enter an email address like name@example.com.");
         }
-        Ok(())
+        errors.finish()
     }
 }
 

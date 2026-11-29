@@ -10,7 +10,7 @@ use rusqlite::Connection;
 use std::collections::BTreeMap;
 
 use crate::error::Result;
-use crate::orders::{self, OrderFilter, OrderStatus, OrderSummary};
+use crate::order_service::{self, OrderFilter, OrderStatus, OrderSummary};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Dashboard {
@@ -97,7 +97,7 @@ pub fn dashboard_at(conn: &Connection, today: NaiveDate) -> Result<Dashboard> {
         d.status_counts.push((status, n));
     }
 
-    d.recent_orders = orders::list(
+    d.recent_orders = order_service::list(
         conn,
         &OrderFilter {
             limit: Some(6),
@@ -142,7 +142,7 @@ fn counts_as_sale(s: OrderStatus) -> bool {
 /// Runs a report. The filter is the same one used by the order listing, so a
 /// report always matches what the user sees in the list.
 pub fn run(conn: &Connection, filter: &OrderFilter) -> Result<Report> {
-    let orders = orders::list(
+    let orders = order_service::list(
         conn,
         &OrderFilter {
             limit: None,

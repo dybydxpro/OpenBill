@@ -91,6 +91,8 @@ export struct NameTotal {
 export struct FileRow {
     name: string,
     detail: string,
+    // A folder to open (true) or a file to pick (false).
+    folder: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -124,9 +126,13 @@ export global AppState {
 }
 
 export global AuthState {
-    // setup-pin | setup-confirm | setup-key | login | reset-key | reset-pin
-    // | reset-confirm | reset-done
+    // setup-pin | setup-confirm | setup-key | setup-biometric | login
+    // | reset-key | reset-pin | reset-confirm | reset-done
     in-out property <string> mode: "login";
+    // Sign-in screen offers fingerprint / face unlock.
+    in-out property <bool> biometric-ready: false;
+    // A system biometric prompt is open.
+    in-out property <bool> biometric-busy: false;
     in-out property <int> pin-len: 0;
     in-out property <[string]> pin-digits: ["", "", "", "", "", ""];
     in-out property <bool> show-pin: false;
@@ -237,6 +243,8 @@ export global TemplateForm {
     in-out property <string> email;
     in-out property <string> website;
     in-out property <string> tax-id;
+    in-out property <image> logo;
+    in-out property <bool> has-logo: false;
     in-out property <string> title;
     in-out property <string> currency-code;
     in-out property <string> currency-symbol;
@@ -245,7 +253,7 @@ export global TemplateForm {
     in-out property <string> tax-rate;
     in-out property <string> terms-days;
     in-out property <string> accent;
-    in-out property <color> accent-preview: #4f46e5;
+    in-out property <color> accent-preview: #171717;
     in-out property <string> notes;
     in-out property <string> terms;
     in-out property <string> payment;
@@ -280,6 +288,11 @@ export global SettingsState {
     in-out property <string> key-pin;
     in-out property <string> key-error;
     in-out property <string> new-key;
+    // Biometric unlock: the platform supports it / it is set up on the
+    // device right now / the user turned it on.
+    in-out property <bool> biometric-supported: false;
+    in-out property <bool> biometric-available: false;
+    in-out property <bool> biometric-enabled: false;
 }
 
 export global Api {
@@ -292,6 +305,9 @@ export global Api {
     callback copy-text(string);
     callback file-picked(int);
     callback file-picker-cancel();
+    callback file-picker-up();
+    callback file-picker-place(int);
+    callback file-picker-here();
     // Android Back button. Returns true if the app handled it (false = leave the app).
     callback back() -> bool;
 
@@ -300,6 +316,14 @@ export global Api {
     callback auth-continue();           // primary button in the current mode
     callback auth-forgot();
     callback auth-back();
+    // Biometric unlock (phones). The OS shows the prompt; Rust reports back
+    // through biometric-result(purpose, code, message), code 0 = success,
+    // 1 = cancelled, 2 = error.
+    callback biometric-unlock();        // sign-in screen button
+    callback biometric-enable();        // "Turn on" after PIN setup
+    callback biometric-skip();          // "Not now" after PIN setup
+    callback set-biometric(bool);       // Settings switch
+    callback biometric-result(string, int, string);
 
     // Dashboard
     callback refresh-dashboard();
@@ -325,6 +349,7 @@ export global Api {
     callback invoices-search();
     callback download-version(int);
     callback open-version(int);
+    callback open-latest(int);          // invoice id
     callback download-latest(int);      // invoice id
 
     // Customers
@@ -346,6 +371,8 @@ export global Api {
     callback export-template(int);
     callback template-tab(string);
     callback template-accent-edited();
+    callback template-pick-logo();
+    callback template-remove-logo();
     callback template-save();
     callback template-cancel();
     callback template-export-current();
@@ -361,12 +388,100 @@ export global Api {
     callback change-pin();
     callback regenerate-key();
     callback open-data-dir();
+    // Appearance: "system", "light" or "dark". Saves the choice and applies it.
+    callback set-theme(string);
 }
 
-// In-app file chooser used on mobile, where there are no native dialogs.
+// Plumbing shared by every form field (see Field in widgets.slint):
+// validation messages, "focus this field" requests from Rust, and keeping the
+// focused field visible inside its scroll area.
+export global Forms {
+    // Bumped by Rust whenever the validation messages change.
+    in-out property <int> errors-version;
+    // The message for a field key such as "customer.email" ("" = none).
+    // The version argument makes fields re-read it when messages change.
+    pure callback error-for(string, int) -> string;
+    // The user changed this field: Rust clears its message.
+    callback edited(string);
+
+    // Rust asks the field with this key to take focus (first invalid field).
+    in-out property <string> focus-key;
+    in-out property <int> focus-version;
+
+    // The field that just got focus, in window coordinates. The scroll area
+    // around it scrolls it into view.
+    in-out property <length> reveal-y;
+    in-out property <length> reveal-height;
+    in-out property <int> reveal-version;
+    // True while a dialog is open: page scroll areas leave revealing to it.
+    in-out property <bool> dialog-open;
+
+    // The scroll position (viewport-y) that shows a field whose top is `top`
+    // (content coordinates) and which is `height` tall: unchanged when it is
+    // already in view, else just enough to bring it in with a margin. A field
+    // taller than the view is shown from its top.
+    public pure function scroll-to-show(viewport-y: length, top: length, height: length,
+                                        visible: length, content: length) -> length {
+        if top + viewport-y < 16px {
+            // Above the view: bring its top down to the margin.
+            return root.clamp-scroll(16px - top, visible, content);
+        }
+        if top + viewport-y + height > visible - 16px {
+            // Below the view: bring its bottom up to the margin, unless that
+            // would hide its top.
+            return root.clamp-scroll(max(visible - 16px - height - top, 16px - top), visible, content);
+        }
+        return viewport-y;
+    }
+
+    pure function clamp-scroll(viewport-y: length, visible: length, content: length) -> length {
+        return max(min(0px, visible - content), min(0px, viewport-y));
+    }
+}
+
+// In-app file browser used on mobile, where there are no native dialogs.
 export global FilePicker {
     in-out property <bool> visible: false;
     in-out property <string> title;
+    // Folders first, then the files that match.
     in-out property <[FileRow]> files;
     in-out property <string> empty-text;
+    // Where we are, e.g. "Download › Invoices".
+    in-out property <string> location;
+    in-out property <bool> can-up;
+    // Shortcuts (Internal storage, Download, Pictures, ...) and the one we're in.
+    in-out property <[string]> places;
+    in-out property <int> place: -1;
+    // Choosing a folder to save in: folders only, plus a "Save here" button.
+    in-out property <bool> choose-folder;
+}
+
+// In-app invoice preview (mobile): a read-only copy of one invoice version.
+export global InvoiceDoc {
+    in-out property <bool> visible: false;
+    in-out property <int> version-id: 0;
+    in-out property <color> accent: #171717;
+    in-out property <image> logo;
+    in-out property <bool> has-logo: false;
+    in-out property <string> business-name;
+    in-out property <string> business-details;   // address, phone, email... one per line
+    in-out property <string> title;
+    in-out property <[string]> meta-labels;
+    in-out property <[string]> meta-values;
+    in-out property <bool> paid: false;
+    in-out property <string> customer-name;
+    in-out property <string> customer-details;
+    in-out property <[ItemRow]> items;
+    in-out property <string> subtotal;
+    in-out property <bool> has-discount: false;
+    in-out property <string> discount;
+    in-out property <bool> has-tax: false;
+    in-out property <string> tax-label;
+    in-out property <string> tax;
+    in-out property <string> total;
+    in-out property <string> notes;
+    in-out property <string> payment;
+    in-out property <string> terms;
+    in-out property <string> footer-note;
+    in-out property <string> file-name;
 }

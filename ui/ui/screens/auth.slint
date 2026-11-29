@@ -52,7 +52,7 @@ component PinPad inherits VerticalLayout {
                         }
                         Text {
                             text: AuthState.show-pin ? "Hide PIN" : "Show PIN";
-                            color: show.has-hover ? Theme.primary : Theme.text-muted;
+                            color: show.has-hover ? Theme.link : Theme.text-muted;
                             font-size: Theme.font-sm;
                             vertical-alignment: center;
                         }
@@ -150,7 +150,7 @@ component LinkText inherits TouchArea {
     height: t.preferred-height + 8px;
     t := Text {
         text: root.text;
-        color: root.has-hover ? Theme.primary-hover : Theme.primary;
+        color: root.has-hover ? Theme.link-hover : Theme.link;
         font-size: Theme.font-md;
         font-weight: 600;
     }
@@ -171,6 +171,7 @@ export component AuthScreen inherits Rectangle {
         if mode == "reset-pin" { return "Choose a new PIN"; }
         if mode == "reset-confirm" { return "Confirm your new PIN"; }
         if mode == "reset-done" { return "PIN changed"; }
+        if mode == "setup-biometric" { return "Unlock with biometrics?"; }
         return "Welcome back";
     };
     property <string> subtitle: {
@@ -181,14 +182,19 @@ export component AuthScreen inherits Rectangle {
         if mode == "reset-pin" { return "Recovery key accepted. Pick a new 6-digit PIN."; }
         if mode == "reset-confirm" { return "Enter the same 6 digits again."; }
         if mode == "reset-done" { return "Your old recovery key no longer works. Save this new one."; }
-        return "Enter your PIN to unlock your business data.";
+        if mode == "setup-biometric" { return "Open OpenBilling with your fingerprint or face. Your PIN keeps working, and you can change this later in Settings."; }
+        return AuthState.biometric-ready
+            ? "Use your fingerprint or face, or enter your PIN."
+            : "Enter your PIN to unlock your business data.";
     };
 
     HorizontalLayout {
         // Brand panel (wide screens only)
         if root.wide: Rectangle {
             width: 42%;
-            background: @linear-gradient(150deg, #312e81 0%, #4f46e5 60%, #6366f1 100%);
+            // Ends on the deeper purple (not the light lavender badge colour)
+            // so the white on-primary text stays readable across the panel.
+            background: @linear-gradient(150deg, Theme.primary 0%, Theme.secondary 100%);
             VerticalLayout {
                 padding: 48px;
                 spacing: 18px;
@@ -200,16 +206,18 @@ export component AuthScreen inherits Rectangle {
                         width: 44px;
                         height: 44px;
                         border-radius: 12px;
-                        background: #ffffff26;
+                        background: Theme.on-primary.with-alpha(0.10);
+                        border-width: 1px;
+                        border-color: Theme.accent-border;
                         Icon {
                             source: Icons.invoice;
-                            colorize: white;
+                            colorize: Theme.on-primary;
                             size: 24px;
                         }
                     }
                     Text {
                         text: "OpenBilling";
-                        color: white;
+                        color: Theme.on-primary;
                         font-size: 24px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -217,14 +225,14 @@ export component AuthScreen inherits Rectangle {
                 }
                 Text {
                     text: "Orders, invoices and reports for growing businesses.";
-                    color: white;
+                    color: Theme.on-primary;
                     font-size: 30px;
                     font-weight: 700;
                     wrap: word-wrap;
                 }
                 Text {
                     text: "Everything stays on this device, protected by your PIN.";
-                    color: #e0e7ff;
+                    color: Theme.on-primary;
                     font-size: Theme.font-lg;
                     wrap: word-wrap;
                 }
@@ -239,17 +247,17 @@ export component AuthScreen inherits Rectangle {
                                 width: 22px;
                                 height: 22px;
                                 border-radius: 11px;
-                                background: #ffffff26;
+                                background: Theme.on-primary.with-alpha(0.10);
                                 Icon {
                                     source: Icons.check;
-                                    colorize: white;
+                                    colorize: Theme.on-primary;
                                     size: 13px;
                                 }
                             }
                         }
                         Text {
                             text: feature;
-                            color: white;
+                            color: Theme.on-primary;
                             font-size: Theme.font-md;
                             vertical-alignment: center;
                         }
@@ -272,7 +280,7 @@ export component AuthScreen inherits Rectangle {
                     border-width: 1px;
                     border-color: Theme.border;
                     drop-shadow-blur: 24px;
-                    drop-shadow-color: #0f172a14;
+                    drop-shadow-color: Theme.shadow-sm;
                     drop-shadow-offset-y: 6px;
 
                     VerticalLayout {
@@ -290,8 +298,9 @@ export component AuthScreen inherits Rectangle {
                                     border-radius: 28px;
                                     background: Theme.primary-soft;
                                     Icon {
-                                        source: mode == "setup-key" || mode == "reset-done" || mode == "reset-key" ? Icons.key : Icons.shield;
-                                        colorize: Theme.primary;
+                                        source: mode == "setup-biometric" ? Icons.fingerprint
+                                            : mode == "setup-key" || mode == "reset-done" || mode == "reset-key" ? Icons.key : Icons.shield;
+                                        colorize: Theme.link;
                                         size: 28px;
                                     }
                                 }
@@ -316,6 +325,30 @@ export component AuthScreen inherits Rectangle {
 
                         if root.pin-mode: PinPad { }
 
+                        if mode == "login" && AuthState.biometric-ready: Btn {
+                            text: "Use fingerprint or face";
+                            icon: Icons.fingerprint;
+                            kind: "secondary";
+                            enabled: !AuthState.busy && !AuthState.biometric-busy;
+                            clicked => { Api.biometric-unlock(); }
+                        }
+
+                        if mode == "setup-biometric": VerticalLayout {
+                            spacing: 10px;
+                            Btn {
+                                text: "Turn on biometric unlock";
+                                icon: Icons.fingerprint;
+                                enabled: !AuthState.biometric-busy;
+                                clicked => { Api.biometric-enable(); }
+                            }
+                            Btn {
+                                text: "Not now";
+                                kind: "ghost";
+                                enabled: !AuthState.biometric-busy;
+                                clicked => { Api.biometric-skip(); }
+                            }
+                        }
+
                         if AuthState.busy: HorizontalLayout {
                             alignment: center;
                             spacing: 8px;
@@ -336,6 +369,7 @@ export component AuthScreen inherits Rectangle {
                         if mode == "reset-key": VerticalLayout {
                             spacing: 14px;
                             key-edit := LineEdit {
+                                height: Theme.control-height;
                                 placeholder-text: "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
                                 text <=> AuthState.key-input;
                                 font-size: Theme.font-lg;

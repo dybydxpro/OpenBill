@@ -19,6 +19,7 @@ const KEY_PIN_HASH: &str = "auth.pin_hash";
 const KEY_RECOVERY_HASH: &str = "auth.recovery_hash";
 const KEY_FAILED: &str = "auth.failed_attempts";
 const KEY_LOCKED_UNTIL: &str = "auth.locked_until";
+const KEY_BIOMETRIC: &str = "auth.biometric";
 
 /// Free attempts before lockouts start.
 const FREE_ATTEMPTS: i64 = 5;
@@ -125,6 +126,33 @@ pub fn regenerate_recovery_key(conn: &Connection, pin: &str) -> Result<String> {
         &hash(&normalize_recovery_key(&key))?,
     )?;
     Ok(key)
+}
+
+/// Whether to unlock with the device's biometrics (fingerprint or face). On by
+/// default once a PIN exists, so a phone with biometrics set up offers them
+/// straight away; off only when the user turned it off. The OS does the
+/// actual check; this only records the choice.
+pub fn biometric_enabled(conn: &Connection) -> Result<bool> {
+    Ok(is_initialized(conn)? && get_setting(conn, KEY_BIOMETRIC)?.as_deref() != Some("0"))
+}
+
+/// Turns biometric unlock on or off. Requires a PIN to exist, because the PIN
+/// stays the fallback (and the way back in after a biometric lockout).
+pub fn set_biometric_enabled(conn: &Connection, enabled: bool) -> Result<()> {
+    if enabled && !is_initialized(conn)? {
+        return Err(CoreError::Auth("Set up a PIN before turning on biometric unlock.".into()));
+    }
+    set_setting(conn, KEY_BIOMETRIC, if enabled { "1" } else { "0" })
+}
+
+/// Records a successful biometric sign-in: the device owner is back, so the
+/// failed-PIN counter and any lockout are cleared. Refused when biometric
+/// unlock is off, so a stale prompt result can't sign anyone in.
+pub fn biometric_signed_in(conn: &Connection) -> Result<()> {
+    if !biometric_enabled(conn)? {
+        return Err(CoreError::Auth("Biometric unlock is turned off.".into()));
+    }
+    reset_failures(conn)
 }
 
 /// Seconds left on the current lockout, or 0.

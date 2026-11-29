@@ -1,7 +1,7 @@
 //! Renders a sample invoice: `cargo run -p app-core --example sample_invoice -- out.pdf`
-use app_core::customers::{self, CustomerInput};
-use app_core::orders::{self, OrderInput, OrderItem, OrderStatus};
-use app_core::{App, invoices, pdf, templates};
+use app_core::customer_service::{self, CustomerInput};
+use app_core::order_service::{self, OrderInput, OrderItem, OrderStatus};
+use app_core::{App, invoice_service, pdf_service, template_service};
 
 fn main() -> app_core::Result<()> {
     let out = std::env::args()
@@ -9,7 +9,7 @@ fn main() -> app_core::Result<()> {
         .unwrap_or_else(|| "sample-invoice.pdf".into());
     let app = App::open_in_memory()?;
     let c = app.conn();
-    let mut t = templates::get_default(c)?.template;
+    let mut t = template_service::get_default(c)?.template;
     t.business.name = "Sunrise Bakery & Cafe".into();
     t.business.address = "42 Galle Road\nColombo 03, Sri Lanka".into();
     t.business.phone = "+94 11 234 5678".into();
@@ -17,8 +17,8 @@ fn main() -> app_core::Result<()> {
     t.business.tax_id = "VAT-114455".into();
     t.settings.tax_label = "VAT".into();
     t.footer.payment_instructions = "Bank: Example Bank, Acc 0012 3456 7890".into();
-    templates::update(c, templates::default_id(c)?, &t.to_xml()?)?;
-    let cust = customers::create(
+    template_service::update(c, template_service::default_id(c)?, &t.to_xml()?)?;
+    let cust = customer_service::create(
         c,
         &CustomerInput {
             name: "Ocean View Hotel".into(),
@@ -27,7 +27,7 @@ fn main() -> app_core::Result<()> {
             address: "18 Beach Road\nNegombo".into(),
         },
     )?;
-    let id = orders::create(
+    let id = order_service::create(
         c,
         &OrderInput {
             customer_id: cust,
@@ -59,8 +59,8 @@ fn main() -> app_core::Result<()> {
             ],
         },
     )?;
-    let g = invoices::generate(c, id, "")?;
-    std::fs::write(&out, pdf::render_invoice(&g.snapshot)?)?;
+    let g = invoice_service::generate(c, id, "")?;
+    std::fs::write(&out, pdf_service::render_invoice(&g.snapshot)?)?;
     println!("wrote {out}");
     Ok(())
 }

@@ -1,9 +1,10 @@
 //! Shared state for all UI controllers.
 
-use app_core::orders::OrderStatus;
-use app_core::{App, CoreError, templates};
+use app_core::order_service::OrderStatus;
+use app_core::{App, CoreError, template_service};
 use slint::{ComponentHandle, Timer, TimerMode, VecModel, Weak};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -46,6 +47,10 @@ pub struct Ctx {
     pub pending_confirm: RefCell<Option<ConfirmAction>>,
     pub toast_timer: Timer,
     pub pending_pick: RefCell<Option<PendingPick>>,
+    /// Logo (base64 PNG) of the template being edited.
+    pub logo: RefCell<String>,
+    /// Validation messages by field key (see `forms.rs`).
+    pub field_errors: RefCell<HashMap<String, String>>,
 }
 
 impl Ctx {
@@ -65,6 +70,8 @@ impl Ctx {
             pending_confirm: RefCell::default(),
             toast_timer: Timer::default(),
             pending_pick: RefCell::default(),
+            logo: RefCell::default(),
+            field_errors: RefCell::default(),
         })
     }
 
@@ -81,7 +88,7 @@ impl Ctx {
 
     /// Currency symbol of the default template, used for listings.
     pub fn symbol(&self) -> String {
-        self.with_conn(|c| templates::get_default(c).map(|t| t.template.settings.currency_symbol))
+        self.with_conn(|c| template_service::get_default(c).map(|t| t.template.settings.currency_symbol))
             .unwrap_or_else(|_| "$".into())
     }
 

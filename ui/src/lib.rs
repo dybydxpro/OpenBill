@@ -10,19 +10,22 @@
 //! ```
 
 mod auth_ui;
+mod biometric_ui;
 mod convert;
 mod ctx;
 mod customers_ui;
 mod dashboard_ui;
 mod files;
+mod forms;
 mod invoices_ui;
 mod nav;
 mod orders_ui;
+mod preview;
 mod reports_ui;
 mod settings_ui;
 mod templates_ui;
 
-pub use files::{FileAccess, Platform};
+pub use files::{BiometricDone, BiometricResult, Biometrics, FileAccess, Platform, PublicDownloads};
 
 slint::include_modules!();
 
@@ -35,6 +38,7 @@ pub fn run(platform: Platform, app: app_core::App) -> Result<(), slint::Platform
     let ctx = ctx::Ctx::new(app, &ui, platform);
 
     files::init_ui_state(&ctx);
+    forms::init(&ctx);
     nav::init(&ctx);
     auth_ui::init(&ctx);
     dashboard_ui::init(&ctx);
@@ -44,6 +48,9 @@ pub fn run(platform: Platform, app: app_core::App) -> Result<(), slint::Platform
     templates_ui::init(&ctx);
     reports_ui::init(&ctx);
     settings_ui::init(&ctx);
+    biometric_ui::init(&ctx);
+    // At start; `auth_ui::show_auth` does the same after every lock.
+    biometric_ui::prompt_soon(&ctx);
 
     ui.run()
 }

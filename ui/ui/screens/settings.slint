@@ -1,7 +1,7 @@
 import { Theme, Icons } from "../theme.slint";
 import { Api, AppState, SettingsState } from "../globals.slint";
 import {
-    Btn, Card, Field, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner, Icon, Label, Divider
+    Btn, Card, Chip, Toggle, Field, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner, Icon, Label, Divider
 } from "../components/widgets.slint";
 
 component SettingRow inherits HorizontalLayout {
@@ -18,7 +18,7 @@ component SettingRow inherits HorizontalLayout {
             background: Theme.primary-soft;
             Icon {
                 source: root.icon;
-                colorize: Theme.primary;
+                colorize: Theme.link;
                 size: 20px;
             }
         }
@@ -84,6 +84,48 @@ export component SettingsPage inherits PageScroll {
             font-size: Theme.font-xs;
             color: Theme.text-muted;
             wrap: char-wrap;
+        }
+    }
+
+    Card {
+        SectionTitle {
+            text: "Appearance";
+            sub: "System follows your device's light or dark setting.";
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for opt in [
+                { key: "system", label: "System" },
+                { key: "light", label: "Light" },
+                { key: "dark", label: "Dark" },
+            ]: Chip {
+                text: opt.label;
+                active: Theme.mode == opt.key;
+                accessible-role: radio-button;
+                accessible-label: opt.label + " theme";
+                accessible-checked: self.active;
+                clicked => { Api.set-theme(opt.key); }
+            }
+        }
+    }
+
+    if SettingsState.biometric-supported: Card {
+        SettingRow {
+            icon: Icons.fingerprint;
+            title: "Biometric unlock";
+            body: SettingsState.biometric-available
+                ? "Open OpenBilling with your fingerprint or face. Your PIN always works too."
+                : "Set up a fingerprint or face in your phone's settings to use this.";
+            VerticalLayout {
+                alignment: center;
+                Toggle {
+                    enabled: SettingsState.biometric-available || SettingsState.biometric-enabled;
+                    checked <=> SettingsState.biometric-enabled;
+                    label: "Biometric unlock";
+                    toggled => { Api.set-biometric(self.checked); }
+                }
+            }
         }
     }
 

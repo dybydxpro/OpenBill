@@ -1,6 +1,6 @@
 //! Page routing and shell-level callbacks (toasts, confirmations, clipboard).
 
-use app_core::templates;
+use app_core::template_service;
 use slint::ComponentHandle;
 use std::rc::Rc;
 
@@ -39,6 +39,14 @@ pub fn init(ctx: &Rc<Ctx>) {
     api.on_file_picked(move |i| crate::files::picked(&c, i));
     let c = ctx.clone();
     api.on_file_picker_cancel(move || crate::files::cancel_pick(&c));
+    let c = ctx.clone();
+    api.on_file_picker_up(move || {
+        crate::files::pick_up(&c);
+    });
+    let c = ctx.clone();
+    api.on_file_picker_place(move |i| crate::files::pick_place(&c, i));
+    let c = ctx.clone();
+    api.on_file_picker_here(move || crate::files::pick_here(&c));
 }
 
 /// Loads fresh data for `page` and shows it.
@@ -58,7 +66,7 @@ pub fn navigate(ctx: &Rc<Ctx>, page: &str) {
 }
 
 pub fn refresh_business_name(ctx: &Ctx) {
-    if let Ok(t) = ctx.with_conn(templates::get_default) {
+    if let Ok(t) = ctx.with_conn(template_service::get_default) {
         ctx.ui()
             .global::<AppState>()
             .set_business_name(t.template.business.name.as_str().into());
@@ -73,6 +81,11 @@ fn back(ctx: &Rc<Ctx>) -> bool {
     let ui = ctx.ui();
     let state = ui.global::<AppState>();
 
+    if ui.global::<crate::InvoiceDoc>().get_visible() {
+        crate::preview::close(ctx);
+        return true;
+    }
+
     if state.get_more_open() {
         state.set_more_open(false);
         return true;
@@ -82,7 +95,10 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         return true;
     }
     if ui.global::<FilePicker>().get_visible() {
-        crate::files::cancel_pick(ctx);
+        // Back steps out of a folder first, then closes the browser.
+        if !crate::files::pick_up(ctx) {
+            crate::files::cancel_pick(ctx);
+        }
         return true;
     }
     if ui.global::<CustomersState>().get_dialog_visible() {
@@ -99,6 +115,10 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         return match mode.as_str() {
             "setup-confirm" | "reset-key" | "reset-pin" | "reset-confirm" => {
                 ui.global::<Api>().invoke_auth_back();
+                true
+            }
+            "setup-biometric" => {
+                ui.global::<Api>().invoke_biometric_skip();
                 true
             }
             _ => false,

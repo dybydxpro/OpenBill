@@ -2,19 +2,20 @@
 //! platform. Front-ends (desktop, mobile) hold an [`App`] and call the module
 //! functions with [`App::conn`].
 
-pub mod auth;
-pub mod backup;
-pub mod customers;
+pub mod auth_service;
+pub mod backup_service;
+pub mod customer_service;
 pub mod db;
 pub mod error;
-pub mod invoices;
+pub mod invoice_service;
+pub mod logo_service;
 pub mod money;
-pub mod orders;
-pub mod pdf;
-pub mod reports;
-pub mod templates;
+pub mod order_service;
+pub mod pdf_service;
+pub mod report_service;
+pub mod template_service;
 
-pub use error::{CoreError, Result};
+pub use error::{CoreError, FieldError, FieldErrors, Result};
 pub use rusqlite;
 
 use rusqlite::Connection;
@@ -38,7 +39,7 @@ impl App {
         std::fs::create_dir_all(data_dir)?;
         let db_path = data_dir.join(DB_FILE);
         let conn = db::open(&db_path)?;
-        templates::default_id(&conn)?;
+        template_service::default_id(&conn)?;
         Ok(Self {
             conn,
             db_path: Some(db_path),
@@ -47,7 +48,7 @@ impl App {
 
     pub fn open_in_memory() -> Result<Self> {
         let conn = db::open_in_memory()?;
-        templates::default_id(&conn)?;
+        template_service::default_id(&conn)?;
         Ok(Self {
             conn,
             db_path: None,
@@ -67,13 +68,13 @@ impl App {
     /// The current database is kept next to the live one as
     /// `openbilling.db.before-restore` until the next restore. Afterwards the
     /// user must sign in with the PIN that belongs to the backup.
-    pub fn restore_backup(&mut self, backup_file: &Path) -> Result<backup::BackupManifest> {
+    pub fn restore_backup(&mut self, backup_file: &Path) -> Result<backup_service::BackupManifest> {
         let db_path = self
             .db_path
             .clone()
             .ok_or_else(|| CoreError::Validation("Restore needs an on-disk database.".into()))?;
         let staged = db_path.with_extension("db.restore-staging");
-        let manifest = backup::extract_verified_db(backup_file, &staged)?;
+        let manifest = backup_service::extract_verified_db(backup_file, &staged)?;
 
         // Close the live connection so SQLite checkpoints and releases the WAL.
         let old = std::mem::replace(&mut self.conn, db::open_in_memory()?);
@@ -102,7 +103,7 @@ impl App {
         // Reopen whatever is now on disk (restored, or the original on failure)
         // and bring its schema up to date.
         self.conn = db::open(&db_path)?;
-        templates::default_id(&self.conn)?;
+        template_service::default_id(&self.conn)?;
         swap.map(|_| manifest)
     }
 }

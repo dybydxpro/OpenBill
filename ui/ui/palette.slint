@@ -1,0 +1,129 @@
+// Colour palette: the only file you need to edit to re-colour the app.
+//
+// `light` mirrors the design spec's CSS variables (--color-white,
+// --color-surface, ...). `dark` reuses the same pastel accents on a darker
+// grey scale. Screens never use these values directly: they go through the
+// semantic names in theme.slint (Theme.surface, Theme.primary, ...), so
+// changing a value here updates every screen.
+//
+// Rules from the spec, kept in mind by theme.slint and the widgets:
+// - Neutrals carry the layout; pastels are for actions and status only.
+// - Text on the primary (blue) fill is always white (Theme.on-primary). On
+//   other fills Theme.text-on(fill) picks dark ink for light fills and white
+//   for dark ones (ink-dark / ink-light below).
+// - Pastels are fills, not text. Coloured text and icons use `link` or the
+//   derived *-fg colours in theme.slint.
+
+export struct ColorSet {
+    // Neutrals
+    white: color,           // cards, inputs, modals
+    surface: color,         // sections, row hover
+    bg: color,              // page background
+    border: color,          // borders, dividers
+    disabled: color,        // disabled text, placeholders
+    text-secondary: color,  // secondary text
+    text: color,            // primary text
+
+    // Pastel accents (fills)
+    primary: color,         // buttons, active navigation
+    primary-hover: color,
+    secondary: color,       // highlights
+    secondary-hover: color,
+    badge: color,           // tags, badges, avatars
+    success: color,
+    warning: color,
+    error: color,
+    accent: color,          // illustrations
+
+    // Text and icons
+    link: color,            // coloured text and icons in the primary hue
+    link-hover: color,
+
+    // Effects
+    shadow: color,          // drop shadows and modal scrims (alpha added in theme.slint)
+    status-bar: color,      // phone status-bar strip (Android draws light icons on it)
+
+    // Strength of the derived tints in theme.slint (0 = invisible, 1 = solid).
+    soft-alpha: float,          // selected rows, icon tiles (primary tint)
+    soft-pressed-alpha: float,  // pressed state of those
+    status-soft-alpha: float,   // warning / error / success banners and tiles
+}
+
+export global AppPalette {
+    // Text colours for filled backgrounds (buttons, pills, badges). Theme.text-on
+    // picks whichever contrasts more with the fill: dark on light, white on dark.
+    out property <color> ink-dark: #212529;
+    out property <color> ink-light: #FFFFFF;
+
+    out property <ColorSet> light: {
+        white: #FFFFFF,
+        surface: #F8F9FA,
+        bg: #E9ECEF,
+        border: #CED4DA,
+        disabled: #ADB5BD,
+        text-secondary: #5C636A,
+        text: #212529,
+
+        primary: #5BA9CC,
+        primary-hover: #4393B8,
+        secondary: #8E78C4,
+        secondary-hover: #7660AE,
+        badge: #C9C9EE,
+        success: #7FD19A,
+        warning: #F2D95C,
+        error: #F28B9B,
+        accent: #F5B887,
+
+        link: #2E7FA6,
+        link-hover: #2E7FA6.darker(0.25),
+
+        shadow: #212529,
+        status-bar: #212529,
+
+        soft-alpha: 0.18,
+        soft-pressed-alpha: 0.32,
+        status-soft-alpha: 0.28,
+    };
+
+    out property <ColorSet> dark: {
+        white: #2B3035,
+        surface: #343A40,
+        bg: #212529,
+        border: #495057,
+        disabled: #6C757D,
+        text-secondary: #ADB5BD,
+        text: #F8F9FA,
+
+        primary: #5BA9CC,
+        primary-hover: #4393B8,
+        secondary: #8E78C4,
+        secondary-hover: #7660AE,
+        badge: #C9C9EE,
+        success: #7FD19A,
+        warning: #F2D95C,
+        error: #F28B9B,
+        accent: #F5B887,
+
+        link: #5BA9CC,
+        link-hover: #5BA9CC.brighter(0.2),
+
+        shadow: #000000,
+        status-bar: #212529,
+
+        soft-alpha: 0.16,
+        soft-pressed-alpha: 0.28,
+        status-soft-alpha: 0.12,
+    };
+}
+
+// Colours of the printed invoice. These are not themed: paper is always white,
+// and the preview should match the PDF.
+export global PaperColors {
+    out property <color> paper: #FFFFFF;
+    out property <color> ink: #0f172a;
+    out property <color> muted: #64748b;
+    out property <color> line: #e2e8f0;
+    out property <color> placeholder: #f1f5f9;
+    out property <color> paid: #047857;
+    out property <color> shadow: #0f172a33;
+}

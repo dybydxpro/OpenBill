@@ -5,15 +5,15 @@ use app_core::money::{
     format_amount, format_money, format_percent, format_quantity, parse_money, parse_percent,
     parse_quantity,
 };
-use app_core::orders::{self, OrderFilter, OrderInput, OrderItem, OrderStatus, compute_totals};
-use app_core::{customers, invoices, pdf, templates};
+use app_core::order_service::{self, OrderFilter, OrderInput, OrderItem, OrderStatus, compute_totals};
+use app_core::{FieldErrors, customer_service, invoice_service, pdf_service, template_service};
 use chrono::{Duration as Days, Local};
 use slint::{ComponentHandle, Model, SharedString};
 use std::rc::Rc;
 
 use crate::convert::{model, order_rows, strings, version_rows};
 use crate::ctx::{Ctx, ItemDraft, status_from_index, status_index};
-use crate::{Api, ItemRow, OrderForm, OrderView, OrdersState, files, nav};
+use crate::{Api, ItemRow, OrderForm, OrderView, OrdersState, files, forms, nav};
 
 pub fn init(ctx: &Rc<Ctx>) {
     let ui = ctx.ui();
@@ -52,6 +52,8 @@ pub fn init(ctx: &Rc<Ctx>) {
         if i < c.items_model.row_count() && c.items_model.row_count() > 1 {
             c.draft.borrow_mut().items.remove(i);
             c.items_model.remove(i);
+            // Rows below moved up, so their messages would point at the wrong row.
+            forms::clear_prefix(&c, "order.item-");
             recalc(&c);
         }
     });
@@ -95,7 +97,7 @@ pub fn refresh_list(ctx: &Rc<Ctx>) {
         },
         ..Default::default()
     };
-    let mut list = match ctx.with_conn(|c| orders::list(c, &filter)) {
+    let mut list = match ctx.with_conn(|c| order_service::list(c, &filter)) {
         Ok(l) => l,
         Err(e) => return ctx.fail(&e),
     };
@@ -137,7 +139,7 @@ pub fn show_for_customer(ctx: &Rc<Ctx>, name: &str) {
 /// Refreshes the customer list in the order form, keeping or selecting `select_id`.
 pub fn load_customer_choices(ctx: &Ctx, select_id: Option<i64>) {
     let list = ctx
-        .with_conn(|c| customers::list(c, ""))
+        .with_conn(|c| customer_service::list(c, ""))
         .unwrap_or_default();
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
@@ -161,7 +163,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     let ui = ctx.ui();
     let form = ui.global::<OrderForm>();
 
-    let templates = ctx.with_conn(templates::list).unwrap_or_default();
+    let templates = ctx.with_conn(template_service::list).unwrap_or_default();
     *ctx.template_ids.borrow_mut() = templates.iter().map(|t| t.id).collect();
     form.set_templates(strings(templates.iter().map(|t| {
         if t.is_default {
@@ -172,7 +174,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     })));
 
     let order = match id {
-        Some(id) => match ctx.with_conn(|c| orders::get(c, id)) {
+        Some(id) => match ctx.with_conn(|c| order_service::get(c, id)) {
             Ok(o) => Some(o),
             Err(e) => return ctx.fail(&e),
         },
@@ -198,6 +200,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     draft.symbol = template.settings.currency_symbol.clone();
     form.set_tax_label(template.settings.tax_label.as_str().into());
     form.set_error(SharedString::new());
+    forms::clear(ctx, FORM);
 
     match &order {
         Some(o) => {
@@ -330,7 +333,7 @@ fn template_chosen(ctx: &Rc<Ctx>, index: i32) {
     else {
         return;
     };
-    let Ok(t) = ctx.with_conn(|c| templates::get(c, id)) else {
+    let Ok(t) = ctx.with_conn(|c| template_service::get(c, id)) else {
         return;
     };
     let ui_ = ctx.ui();
@@ -340,7 +343,7 @@ fn template_chosen(ctx: &Rc<Ctx>, index: i32) {
     form.set_tax_label(s.tax_label.as_str().into());
     if form.get_id() == 0 {
         form.set_tax_rate(format_percent(s.default_tax_rate).into());
-        if let Ok(date) = orders::parse_date(&form.get_order_date(), "Order date") {
+        if let Ok(date) = order_service::parse_date(&form.get_order_date(), "Order date") {
             let due = date + Days::days(s.payment_terms_days as i64);
             form.set_due_date(due.format("%Y-%m-%d").to_string().into());
         }
@@ -348,18 +351,24 @@ fn template_chosen(ctx: &Rc<Ctx>, index: i32) {
     recalc(ctx);
 }
 
+/// Prefix of this form's field keys (`order.customer`, `order.item-0-price`, ...).
+const FORM: &str = "order";
+
+/// Reads the editor. Every problem is reported against its field, with item
+/// keys numbered like the rows on screen (`item-<row>-quantity`).
 fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
+    let mut errors = FieldErrors::default();
     let customer_id = ctx
         .customer_ids
         .borrow()
         .get(form.get_customer_index().max(0) as usize)
         .copied()
-        .filter(|_| form.get_customer_index() >= 0)
-        .ok_or_else(|| {
-            app_core::CoreError::Validation("Choose a customer for this order.".into())
-        })?;
+        .filter(|_| form.get_customer_index() >= 0);
+    if customer_id.is_none() {
+        errors.add("customer", "Choose a customer for this order.");
+    }
     let template_id = ctx
         .template_ids
         .borrow()
@@ -367,32 +376,58 @@ fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
         .copied();
 
     let mut items = Vec::new();
-    for (i, d) in ctx.draft.borrow().items.iter().enumerate() {
+    // Screen row of each item sent to the core (blank rows are skipped).
+    let mut rows = Vec::new();
+    let draft = ctx.draft.borrow();
+    for (i, d) in draft.items.iter().enumerate() {
         let blank = d.description.trim().is_empty() && d.price.trim().is_empty();
-        if blank && ctx.draft.borrow().items.len() > 1 {
-            continue; // ignore empty trailing rows
+        if blank && draft.items.len() > 1 {
+            continue; // ignore empty extra rows
         }
-        let n = i + 1;
-        let wrap =
-            |e: app_core::CoreError| app_core::CoreError::Validation(format!("Item {n}: {e}"));
+        let quantity = errors.check(&format!("item-{i}-quantity"), parse_quantity(&d.quantity));
+        let price = errors.check(&format!("item-{i}-price"), parse_money(&d.price));
+        rows.push(i);
         items.push(OrderItem {
             description: d.description.trim().to_string(),
-            quantity: parse_quantity(&d.quantity).map_err(wrap)?,
-            unit_price_cents: parse_money(&d.price).map_err(wrap)?,
+            // Unreadable numbers are already reported; these stand-ins keep
+            // the other checks going.
+            quantity: quantity.unwrap_or(1.0),
+            unit_price_cents: price.unwrap_or(0),
         });
     }
+    drop(draft);
 
-    Ok(OrderInput {
-        customer_id,
+    let input = OrderInput {
+        customer_id: customer_id.unwrap_or(0),
         template_id,
         status: status_from_index(form.get_status_index()),
         order_date: form.get_order_date().to_string(),
         due_date: form.get_due_date().to_string(),
         notes: form.get_notes().to_string(),
-        discount_cents: parse_money(&form.get_discount())?,
-        tax_rate: parse_percent(&form.get_tax_rate())?,
+        discount_cents: errors
+            .check("discount", parse_money(&form.get_discount()))
+            .unwrap_or(0),
+        tax_rate: errors
+            .check("tax-rate", parse_percent(&form.get_tax_rate()))
+            .unwrap_or(0.0),
         items,
-    })
+    };
+    if let Err(e) = input.validate() {
+        errors.extend_from(e, |key| screen_item_key(key, &rows));
+    }
+    errors.finish()?;
+    Ok(input)
+}
+
+/// Renumbers a core item key (`item-<n>-…`, counting the items sent) to the
+/// row on screen. Other keys are unchanged.
+fn screen_item_key(key: &str, rows: &[usize]) -> String {
+    let renumbered = key.strip_prefix("item-").and_then(|rest| {
+        let (n, field) = rest.split_once('-')?;
+        let row = rows.get(n.parse::<usize>().ok()?)?;
+        Some(format!("item-{row}-{field}"))
+    });
+    renumbered.unwrap_or_else(|| key.to_string())
 }
 
 fn save(ctx: &Rc<Ctx>) {
@@ -401,13 +436,14 @@ fn save(ctx: &Rc<Ctx>) {
     let id = ctx.draft.borrow().id;
     let result = build_input(ctx).and_then(|input| {
         ctx.with_conn(|c| match id {
-            Some(id) => orders::update(c, id, &input).map(|_| id),
-            None => orders::create(c, &input),
+            Some(id) => order_service::update(c, id, &input).map(|_| id),
+            None => order_service::create(c, &input),
         })
     });
     match result {
         Ok(saved_id) => {
             form.set_error(SharedString::new());
+            forms::clear(ctx, FORM);
             ctx.success(if id.is_some() {
                 "Order updated"
             } else {
@@ -415,9 +451,7 @@ fn save(ctx: &Rc<Ctx>) {
             });
             open_view(ctx, saved_id);
         }
-        Err(e) => {
-            form.set_error(e.to_string().into());
-        }
+        Err(e) => form.set_error(forms::show(ctx, FORM, &e).into()),
     }
 }
 
@@ -426,18 +460,18 @@ fn save(ctx: &Rc<Ctx>) {
 // ---------------------------------------------------------------------------
 
 pub fn open_view(ctx: &Rc<Ctx>, id: i64) {
-    let order = match ctx.with_conn(|c| orders::get(c, id)) {
+    let order = match ctx.with_conn(|c| order_service::get(c, id)) {
         Ok(o) => o,
         Err(e) => return ctx.fail(&e),
     };
     let template = ctx
         .with_conn(|c| match order.template_id {
-            Some(tid) => templates::get(c, tid),
-            None => templates::get_default(c),
+            Some(tid) => template_service::get(c, tid),
+            None => template_service::get_default(c),
         })
         .map(|t| t.template)
         .unwrap_or_default();
-    let customer = ctx.with_conn(|c| customers::get(c, order.customer_id)).ok();
+    let customer = ctx.with_conn(|c| customer_service::get(c, order.customer_id)).ok();
     let sym = template.settings.currency_symbol.clone();
     let money = |c: i64| format_money(c, &sym);
 
@@ -488,7 +522,7 @@ pub fn open_view(ctx: &Rc<Ctx>, id: i64) {
     let versions = order
         .invoice_id
         .map(|iid| {
-            ctx.with_conn(|c| invoices::versions(c, iid))
+            ctx.with_conn(|c| invoice_service::versions(c, iid))
                 .unwrap_or_default()
         })
         .unwrap_or_default();
@@ -500,7 +534,7 @@ fn set_status(ctx: &Rc<Ctx>, id: i64, status: &str) {
     let Some(status) = OrderStatus::parse(status) else {
         return;
     };
-    let apply = move |c: &Rc<Ctx>| match c.with_conn(|conn| orders::set_status(conn, id, status)) {
+    let apply = move |c: &Rc<Ctx>| match c.with_conn(|conn| order_service::set_status(conn, id, status)) {
         Ok(()) => {
             c.success(format!("Order marked as {}", status.label().to_lowercase()));
             open_view(c, id);
@@ -526,7 +560,7 @@ fn delete_order(ctx: &Rc<Ctx>, id: i64) {
         "This permanently removes the order and its items. This can't be undone.",
         "Delete",
         true,
-        move |c| match c.with_conn(|conn| orders::delete(conn, id)) {
+        move |c| match c.with_conn(|conn| order_service::delete(conn, id)) {
             Ok(()) => {
                 c.success("Order deleted");
                 nav::navigate(c, "orders");
@@ -541,7 +575,7 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
     let v = ui.global::<OrderView>();
     let order_id = v.get_id() as i64;
     let note = v.get_version_note().to_string();
-    match ctx.with_conn(|c| invoices::generate(c, order_id, &note)) {
+    match ctx.with_conn(|c| invoice_service::generate(c, order_id, &note)) {
         Ok(generated) => {
             v.set_generate_visible(false);
             open_view(ctx, order_id);
@@ -550,8 +584,12 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
                 "{} version {} created",
                 snap.invoice_no, snap.version
             ));
-            // Offer to download straight away.
-            save_snapshot(ctx, snap);
+            // Phones show the invoice first (with a Download button); the desktop saves it straight away.
+            if ctx.platform.mobile {
+                crate::preview::show(ctx, snap, generated.version_id);
+            } else {
+                save_snapshot(ctx, snap);
+            }
         }
         Err(e) => {
             v.set_generate_visible(false);
@@ -560,8 +598,8 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
     }
 }
 
-fn save_snapshot(ctx: &Ctx, snap: &invoices::InvoiceSnapshot) {
-    let bytes = match pdf::render_invoice(snap) {
+fn save_snapshot(ctx: &Ctx, snap: &invoice_service::InvoiceSnapshot) {
+    let bytes = match pdf_service::render_invoice(snap) {
         Ok(b) => b,
         Err(e) => return ctx.fail(&e),
     };
@@ -575,18 +613,39 @@ fn save_snapshot(ctx: &Ctx, snap: &invoices::InvoiceSnapshot) {
 }
 
 pub fn download_version(ctx: &Rc<Ctx>, version_id: i64) {
-    match ctx.with_conn(|c| invoices::load_version(c, version_id)) {
+    match ctx.with_conn(|c| invoice_service::load_version(c, version_id)) {
         Ok(snap) => save_snapshot(ctx, &snap),
         Err(e) => ctx.fail(&e),
     }
 }
 
-fn open_version(ctx: &Rc<Ctx>, version_id: i64) {
+pub fn open_version(ctx: &Rc<Ctx>, version_id: i64) {
+    if ctx.platform.mobile {
+        match ctx.with_conn(|c| invoice_service::load_version(c, version_id)) {
+            Ok(snap) => crate::preview::show(ctx, &snap, version_id),
+            Err(e) => ctx.fail(&e),
+        }
+        return;
+    }
     let result = ctx
-        .with_conn(|c| invoices::load_version(c, version_id))
-        .and_then(|snap| pdf::render_invoice(&snap).map(|b| (snap, b)));
+        .with_conn(|c| invoice_service::load_version(c, version_id))
+        .and_then(|snap| pdf_service::render_invoice(&snap).map(|b| (snap, b)));
     match result {
         Ok((snap, bytes)) => files::preview(ctx, &snap.file_name(), &bytes),
         Err(e) => ctx.fail(&e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::screen_item_key;
+
+    #[test]
+    fn item_keys_follow_the_rows_on_screen() {
+        // Rows 1 and 3 were blank and skipped: the core saw rows 0, 2 and 4.
+        let rows = [0, 2, 4];
+        assert_eq!(screen_item_key("item-1-quantity", &rows), "item-2-quantity");
+        assert_eq!(screen_item_key("item-2-price", &rows), "item-4-price");
+        assert_eq!(screen_item_key("discount", &rows), "discount");
     }
 }

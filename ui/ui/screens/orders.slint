@@ -1,8 +1,8 @@
 import { ListView, LineEdit } from "std-widgets.slint";
 import { Theme, Icons } from "../theme.slint";
-import { Api, AppState, OrdersState, OrderForm, OrderView, OrderRow, ItemRow, VersionRow } from "../globals.slint";
+import { Api, AppState, OrdersState, OrderForm, OrderView, OrderRow, ItemRow, VersionRow, Forms } from "../globals.slint";
 import {
-    Btn, Card, Field, AreaField, SelectField, StatusPill, PageHeader, EmptyState, SearchBox, Chip,
+    Btn, Card, Field, AreaField, SelectField, FormRow, FormSlot, StatusPill, PageHeader, EmptyState, SearchBox, Chip,
     PageScroll, Modal, ErrorBanner, InfoBanner, Divider, Icon, Label, SectionTitle
 } from "../components/widgets.slint";
 
@@ -51,10 +51,10 @@ export component OrderRowView inherits Rectangle {
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
-        Text { text: root.data.order-no; width: 100px; font-weight: 600; color: Theme.primary; vertical-alignment: center; overflow: elide; }
+        Text { text: root.data.order-no; width: 100px; font-weight: 600; color: Theme.link; vertical-alignment: center; overflow: elide; }
         Text { text: root.data.customer; horizontal-stretch: 1; color: Theme.text; vertical-alignment: center; overflow: elide; }
         Text { text: root.data.date; width: 92px; color: Theme.text-muted; vertical-alignment: center; }
-        Text { text: root.data.due; width: 92px; color: root.data.overdue ? Theme.danger : Theme.text-muted; vertical-alignment: center; }
+        Text { text: root.data.due; width: 92px; color: root.data.overdue ? Theme.danger-fg : Theme.text-muted; vertical-alignment: center; }
         Text {
             text: root.data.invoice-no == "" ? "—" : (root.data.versions > 1 ? root.data.invoice-no + " · v" + root.data.versions : root.data.invoice-no);
             width: 96px;
@@ -211,62 +211,55 @@ component ItemEditor inherits Rectangle {
 
     height: layout.preferred-height;
 
+    // Field keys: "order.item-<index>-description" / "-quantity" / "-price".
+    property <string> key: "order.item-" + root.index + "-";
+
     layout := VerticalLayout {
-        padding-top: 6px;
-        padding-bottom: 6px;
+        padding-top: Theme.compact ? 12px : 6px;
+        padding-bottom: Theme.compact ? 12px : 6px;
         spacing: 8px;
 
+        // Desktop: one table row. Messages appear under their input.
         if !Theme.compact: HorizontalLayout {
             spacing: 10px;
-            LineEdit {
-                horizontal-stretch: 1;
-                placeholder-text: "Item or service";
+            Field {
+                key: root.key + "description";
+                placeholder: "Item or service";
                 text: root.item.description;
                 edited(t) => { Api.order-item-edited(root.index, "description", t); }
             }
-            LineEdit {
+            Field {
+                key: root.key + "quantity";
                 width: 84px;
-                horizontal-alignment: right;
-                placeholder-text: "Qty";
-                text: root.item.quantity;
+                align: right;
+                placeholder: "Qty";
                 input-type: decimal;
+                text: root.item.quantity;
                 edited(t) => { Api.order-item-edited(root.index, "quantity", t); }
             }
-            LineEdit {
+            Field {
+                key: root.key + "price";
                 width: 120px;
-                horizontal-alignment: right;
-                placeholder-text: "0.00";
-                text: root.item.price;
+                align: right;
+                placeholder: "0.00";
                 input-type: decimal;
+                text: root.item.price;
                 edited(t) => { Api.order-item-edited(root.index, "price", t); }
             }
-            Text {
-                width: 110px;
-                text: root.item.amount;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-                font-weight: 600;
-                color: Theme.text;
-            }
-            Btn {
-                kind: "danger-ghost";
-                small: true;
-                icon: Icons.trash;
-                enabled: root.removable;
-                clicked => { Api.order-remove-item(root.index); }
-            }
-        }
-
-        if Theme.compact: VerticalLayout {
-            spacing: 8px;
-            HorizontalLayout {
-                spacing: 8px;
-                LineEdit {
-                    horizontal-stretch: 1;
-                    placeholder-text: "Item or service";
-                    text: root.item.description;
-                    edited(t) => { Api.order-item-edited(root.index, "description", t); }
+            VerticalLayout {
+                alignment: start;
+                Text {
+                    width: 110px;
+                    height: Theme.control-height;
+                    text: root.item.amount;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    font-weight: 600;
+                    color: Theme.text;
                 }
+            }
+            VerticalLayout {
+                alignment: start;
                 Btn {
                     kind: "danger-ghost";
                     small: true;
@@ -275,31 +268,61 @@ component ItemEditor inherits Rectangle {
                     clicked => { Api.order-remove-item(root.index); }
                 }
             }
+        }
+
+        // Phones: the item's fields one under the other, like every form.
+        if Theme.compact: VerticalLayout {
+            spacing: 14px;
             HorizontalLayout {
                 spacing: 8px;
-                LineEdit {
-                    min-width: 60px;
+                Label {
+                    text: "Item " + (root.index + 1);
                     horizontal-stretch: 1;
-                    placeholder-text: "Qty";
-                    text: root.item.quantity;
-                    input-type: decimal;
-                    edited(t) => { Api.order-item-edited(root.index, "quantity", t); }
+                    vertical-alignment: center;
                 }
-                LineEdit {
-                    min-width: 80px;
-                    horizontal-stretch: 2;
-                    placeholder-text: "Unit price";
-                    text: root.item.price;
-                    input-type: decimal;
-                    edited(t) => { Api.order-item-edited(root.index, "price", t); }
+                Btn {
+                    text: "Remove";
+                    kind: "danger-ghost";
+                    small: true;
+                    icon: Icons.trash;
+                    enabled: root.removable;
+                    clicked => { Api.order-remove-item(root.index); }
+                }
+            }
+            Field {
+                key: root.key + "description";
+                label: "Item or service *";
+                placeholder: "What you sold";
+                text: root.item.description;
+                edited(t) => { Api.order-item-edited(root.index, "description", t); }
+            }
+            Field {
+                key: root.key + "quantity";
+                label: "Quantity *";
+                placeholder: "1";
+                input-type: decimal;
+                text: root.item.quantity;
+                edited(t) => { Api.order-item-edited(root.index, "quantity", t); }
+            }
+            Field {
+                key: root.key + "price";
+                label: "Unit price";
+                placeholder: "0.00";
+                input-type: decimal;
+                text: root.item.price;
+                edited(t) => { Api.order-item-edited(root.index, "price", t); }
+            }
+            HorizontalLayout {
+                Text {
+                    text: "Amount";
+                    color: Theme.text-muted;
+                    horizontal-stretch: 1;
                 }
                 Text {
-                    min-width: 80px;
                     text: root.item.amount;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
-                    font-weight: 600;
+                    font-weight: 700;
                     color: Theme.text;
+                    horizontal-alignment: right;
                 }
             }
         }
@@ -329,45 +352,57 @@ export component OrderEditPage inherits PageScroll {
 
     Card {
         SectionTitle { text: "Customer & details"; }
-        HorizontalLayout {
-            spacing: 10px;
-            SelectField {
-                label: "Customer";
-                model: OrderForm.customers;
-                current-index <=> OrderForm.customer-index;
-                selected(i) => { Api.order-customer-chosen(i); }
-            }
-            VerticalLayout {
-                alignment: end;
-                Btn {
-                    text: Theme.compact ? "" : "New customer";
-                    icon: Icons.plus;
-                    kind: "secondary";
-                    clicked => { Api.new-customer(true); }
+        // The label sits outside the row so the button lines up with the
+        // drop-down, not with its error message.
+        VerticalLayout {
+            spacing: 6px;
+            Label { text: "Customer *"; }
+            HorizontalLayout {
+                spacing: 10px;
+                SelectField {
+                    key: "order.customer";
+                    model: OrderForm.customers;
+                    current-index <=> OrderForm.customer-index;
+                    selected(i) => { Api.order-customer-chosen(i); }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    Btn {
+                        text: Theme.compact ? "" : "New customer";
+                        icon: Icons.plus;
+                        kind: "secondary";
+                        clicked => { Api.new-customer(true); }
+                    }
                 }
             }
         }
-        if !Theme.compact: HorizontalLayout {
-            spacing: 14px;
-            Field { label: "Order date"; placeholder: "YYYY-MM-DD"; text <=> OrderForm.order-date; }
-            Field { label: "Due date"; placeholder: "YYYY-MM-DD"; text <=> OrderForm.due-date; }
-            SelectField { label: "Status"; model: OrderForm.statuses; current-index <=> OrderForm.status-index; }
-            SelectField {
-                label: "Invoice template";
-                model: OrderForm.templates;
-                current-index <=> OrderForm.template-index;
-                selected(i) => { Api.order-template-chosen(i); }
+        FormRow {
+            Field {
+                col: FormSlot.col(0);
+                row: FormSlot.row(0);
+                key: "order.order-date";
+                label: "Order date *";
+                placeholder: "YYYY-MM-DD";
+                text <=> OrderForm.order-date;
             }
-        }
-        if Theme.compact: VerticalLayout {
-            spacing: 12px;
-            HorizontalLayout {
-                spacing: 10px;
-                Field { label: "Order date"; placeholder: "YYYY-MM-DD"; text <=> OrderForm.order-date; }
-                Field { label: "Due date"; placeholder: "YYYY-MM-DD"; text <=> OrderForm.due-date; }
+            Field {
+                col: FormSlot.col(1);
+                row: FormSlot.row(1);
+                key: "order.due-date";
+                label: "Due date *";
+                placeholder: "YYYY-MM-DD";
+                text <=> OrderForm.due-date;
             }
-            SelectField { label: "Status"; model: OrderForm.statuses; current-index <=> OrderForm.status-index; }
             SelectField {
+                col: FormSlot.col(2);
+                row: FormSlot.row(2);
+                label: "Status";
+                model: OrderForm.statuses;
+                current-index <=> OrderForm.status-index;
+            }
+            SelectField {
+                col: FormSlot.col(3);
+                row: FormSlot.row(3);
                 label: "Invoice template";
                 model: OrderForm.templates;
                 current-index <=> OrderForm.template-index;
@@ -383,11 +418,19 @@ export component OrderEditPage inherits PageScroll {
         }
         if !Theme.compact: HorizontalLayout {
             spacing: 10px;
-            Label { text: "DESCRIPTION"; horizontal-stretch: 1; }
-            Label { text: "QTY"; width: 84px; horizontal-alignment: right; }
-            Label { text: "UNIT PRICE"; width: 120px; horizontal-alignment: right; }
-            Label { text: "AMOUNT"; width: 110px; horizontal-alignment: right; }
-            Rectangle { width: 32px; }
+            Label { text: "Description"; horizontal-stretch: 1; }
+            Label { text: "Qty"; width: 84px; horizontal-alignment: right; }
+            Label { text: "Unit price"; width: 120px; horizontal-alignment: right; }
+            Label { text: "Amount"; width: 110px; horizontal-alignment: right; }
+            Rectangle { width: Theme.control-height-sm; }
+        }
+        // "Add at least one item" and other problems with the list as a whole.
+        property <string> items-error: Forms.error-for("order.items", Forms.errors-version);
+        if items-error != "": Text {
+            text: items-error;
+            color: Theme.danger-fg;
+            font-size: Theme.font-sm;
+            font-weight: 600;
         }
         VerticalLayout {
             spacing: 0px;
@@ -421,9 +464,11 @@ export component OrderEditPage inherits PageScroll {
             VerticalLayout {
                 width: 320px;
                 spacing: 10px;
-                HorizontalLayout {
-                    spacing: 10px;
+                FormRow {
                     Field {
+                        col: FormSlot.col(0);
+                        row: FormSlot.row(0);
+                        key: "order.discount";
                         label: "Discount";
                         placeholder: "0.00";
                         input-type: decimal;
@@ -431,6 +476,9 @@ export component OrderEditPage inherits PageScroll {
                         edited => { Api.order-recalc(); }
                     }
                     Field {
+                        col: FormSlot.col(1);
+                        row: FormSlot.row(1);
+                        key: "order.tax-rate";
                         label: OrderForm.tax-label + " rate %";
                         placeholder: "0";
                         input-type: decimal;
@@ -446,23 +494,22 @@ export component OrderEditPage inherits PageScroll {
             }
         }
         if Theme.compact: VerticalLayout {
-            spacing: 12px;
-            HorizontalLayout {
-                spacing: 10px;
-                Field {
-                    label: "Discount";
-                    placeholder: "0.00";
-                    input-type: decimal;
-                    text <=> OrderForm.discount;
-                    edited => { Api.order-recalc(); }
-                }
-                Field {
-                    label: OrderForm.tax-label + " %";
-                    placeholder: "0";
-                    input-type: decimal;
-                    text <=> OrderForm.tax-rate;
-                    edited => { Api.order-recalc(); }
-                }
+            spacing: 14px;
+            Field {
+                key: "order.discount";
+                label: "Discount";
+                placeholder: "0.00";
+                input-type: decimal;
+                text <=> OrderForm.discount;
+                edited => { Api.order-recalc(); }
+            }
+            Field {
+                key: "order.tax-rate";
+                label: OrderForm.tax-label + " rate %";
+                placeholder: "0";
+                input-type: decimal;
+                text <=> OrderForm.tax-rate;
+                edited => { Api.order-recalc(); }
             }
             TotalLine { label: "Subtotal"; value: OrderForm.subtotal; }
             TotalLine { label: "Discount"; value: OrderForm.discount-total; }
@@ -525,7 +572,7 @@ component VersionRowView inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
                 Text { text: root.v.total; font-weight: 700; color: Theme.text; }
-                if root.v.latest: Text { text: "Latest"; font-size: Theme.font-xs; color: Theme.primary; font-weight: 700; vertical-alignment: center; }
+                if root.v.latest: Text { text: "Latest"; font-size: Theme.font-xs; color: Theme.link; font-weight: 700; vertical-alignment: center; }
             }
             Text {
                 text: root.v.note == "" ? root.v.created : root.v.created + " · " + root.v.note;
@@ -538,7 +585,7 @@ component VersionRowView inherits Rectangle {
             alignment: center;
             HorizontalLayout {
                 spacing: 2px;
-                if !AppState.mobile: Btn {
+                Btn {
                     kind: "ghost";
                     small: true;
                     icon: Icons.open;
@@ -614,7 +661,7 @@ component OrderSideCards inherits VerticalLayout {
             }
             Row {
                 Text { text: "Due date"; color: Theme.text-muted; }
-                Text { text: OrderView.due; color: OrderView.overdue ? Theme.danger : Theme.text; horizontal-alignment: right; }
+                Text { text: OrderView.due; color: OrderView.overdue ? Theme.danger-fg : Theme.text; horizontal-alignment: right; }
             }
             Row {
                 Text { text: "Template"; color: Theme.text-muted; }

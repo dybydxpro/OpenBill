@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::now_string;
-use crate::error::{CoreError, Result, invalid};
+use crate::error::{CoreError, FieldErrors, Result, invalid};
 
 pub const ROOT_ELEMENT: &str = "invoice-template";
 pub const FORMAT_VERSION: u32 = 1;
@@ -42,6 +42,9 @@ pub struct Business {
     pub website: String,
     #[serde(default)]
     pub tax_id: String,
+    /// Logo as base64-encoded PNG (see [`crate::logo_service`]); empty for none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub logo: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,7 +72,7 @@ impl Default for TemplateSettings {
             tax_label: "Tax".into(),
             default_tax_rate: 0.0,
             payment_terms_days: 14,
-            accent_color: "#4F46E5".into(),
+            accent_color: "#171717".into(),
         }
     }
 }
@@ -98,6 +101,7 @@ impl Default for InvoiceTemplate {
                 email: String::new(),
                 website: String::new(),
                 tax_id: String::new(),
+                logo: String::new(),
             },
             settings: TemplateSettings::default(),
             footer: Footer {
@@ -110,19 +114,22 @@ impl Default for InvoiceTemplate {
 }
 
 impl InvoiceTemplate {
+    /// Field keys: `name`, `business-name`, `title`, `currency-symbol`,
+    /// `prefix`, `tax-rate`, `terms-days`, `accent`.
     pub fn validate(&self) -> Result<()> {
+        let mut errors = FieldErrors::default();
         if self.name.trim().is_empty() {
-            return invalid("Template name is required.");
+            errors.add("name", "Give the template a name, e.g. Standard.");
         }
         if self.business.name.trim().is_empty() {
-            return invalid("Business name is required.");
+            errors.add("business-name", "Enter your business name.");
         }
         let s = &self.settings;
         if s.title.trim().is_empty() {
-            return invalid("Document title is required (e.g. INVOICE).");
+            errors.add("title", "Enter a document title, e.g. INVOICE.");
         }
         if s.currency_symbol.trim().is_empty() || s.currency_symbol.chars().count() > 6 {
-            return invalid("Currency symbol must be 1–6 characters.");
+            errors.add("currency-symbol", "Use 1 to 6 characters, e.g. $ or Rs.");
         }
         let prefix_ok = !s.invoice_prefix.is_empty()
             && s.invoice_prefix.len() <= 12
@@ -130,18 +137,18 @@ impl InvoiceTemplate {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '/'));
         if !prefix_ok {
-            return invalid("Invoice prefix must be 1–12 letters, digits, '-', '_' or '/'.");
+            errors.add("prefix", "Use 1 to 12 letters, digits, '-', '_' or '/'.");
         }
         if !(0.0..=100.0).contains(&s.default_tax_rate) {
-            return invalid("Default tax rate must be between 0 and 100.");
+            errors.add("tax-rate", "Enter a tax rate from 0 to 100.");
         }
         if s.payment_terms_days > 365 {
-            return invalid("Payment terms must be 365 days or fewer.");
+            errors.add("terms-days", "Enter 365 days or fewer.");
         }
         if parse_hex_color(&s.accent_color).is_none() {
-            return invalid("Accent color must look like #4F46E5.");
+            errors.add("accent", "Use a colour code like #171717.");
         }
-        Ok(())
+        errors.finish()
     }
 
     pub fn to_xml(&self) -> Result<String> {

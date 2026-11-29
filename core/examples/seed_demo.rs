@@ -6,9 +6,9 @@
 //! ```
 //! The demo PIN is 205813.
 
-use app_core::customers::{self, CustomerInput};
-use app_core::orders::{self, OrderInput, OrderItem, OrderStatus};
-use app_core::{App, auth, invoices, templates};
+use app_core::customer_service::{self, CustomerInput};
+use app_core::order_service::{self, OrderInput, OrderItem, OrderStatus};
+use app_core::{App, auth_service, invoice_service, template_service};
 use chrono::{Duration, Local};
 
 fn main() -> app_core::Result<()> {
@@ -17,12 +17,12 @@ fn main() -> app_core::Result<()> {
         .expect("usage: seed_demo <data-dir>");
     let app = App::open(std::path::Path::new(&dir))?;
     let c = app.conn();
-    if !auth::is_initialized(c)? {
-        let key = auth::setup(c, "205813", "205813")?;
+    if !auth_service::is_initialized(c)? {
+        let key = auth_service::setup(c, "205813", "205813")?;
         println!("PIN 205813, recovery key {key}");
     }
 
-    let mut t = templates::get_default(c)?.template;
+    let mut t = template_service::get_default(c)?.template;
     t.business.name = "Sunrise Bakery & Cafe".into();
     t.business.address = "42 Galle Road\nColombo 03".into();
     t.business.phone = "+94 11 234 5678".into();
@@ -31,7 +31,7 @@ fn main() -> app_core::Result<()> {
     t.settings.currency_symbol = "Rs".into();
     t.settings.tax_label = "VAT".into();
     t.settings.default_tax_rate = 18.0;
-    templates::update(c, templates::default_id(c)?, &t.to_xml()?)?;
+    template_service::update(c, template_service::default_id(c)?, &t.to_xml()?)?;
 
     let names = [
         ("Ocean View Hotel", "accounts@oceanview.example"),
@@ -43,7 +43,7 @@ fn main() -> app_core::Result<()> {
     let ids: Vec<i64> = names
         .iter()
         .map(|(n, e)| {
-            customers::create(
+            customer_service::create(
                 c,
                 &CustomerInput {
                     name: (*n).into(),
@@ -81,7 +81,7 @@ fn main() -> app_core::Result<()> {
             6 => OrderStatus::Cancelled,
             _ => OrderStatus::Paid,
         };
-        let id = orders::create(
+        let id = order_service::create(
             c,
             &OrderInput {
                 customer_id: ids[(n % 5) as usize],
@@ -96,9 +96,9 @@ fn main() -> app_core::Result<()> {
             },
         )?;
         if status != OrderStatus::Draft && status != OrderStatus::Cancelled {
-            invoices::generate(c, id, "")?;
+            invoice_service::generate(c, id, "")?;
         }
-        orders::set_status(c, id, status)?;
+        order_service::set_status(c, id, status)?;
     }
     println!("Seeded {dir}");
     Ok(())

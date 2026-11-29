@@ -2,6 +2,14 @@
 
 Slint front-end shared by the desktop (`../desktop`) and mobile (`../mobile`) apps. See the [project README](../README.md).
 
+- `ui/palette.slint` – **every UI colour**, as a light and a dark set (names
+  match the design spec's `--color-*` variables). Edit hex values here to
+  re-colour the app. It also holds the invoice paper colours, which stay fixed.
+- `ui/theme.slint` – maps the palette to the names screens use (`Theme.surface`,
+  `Theme.primary`, `Theme.text-muted`, …), picks light or dark from
+  `Theme.mode` (`system` / `light` / `dark`, saved in the database), and
+  `Theme.text-on(fill)` picks dark or white text for any filled background by
+  contrast. Screens never use hex values directly.
 - `ui/` – Slint markup: `theme.slint` (design tokens and icons), `globals.slint`
   (data structs, state and the `Api` callbacks), `components/`, `screens/`, and
   `windows/MainWindow.slint` (shell, navigation and dialogs).

@@ -1,7 +1,8 @@
 import { Theme, Icons } from "../theme.slint";
+import { PaperColors } from "../palette.slint";
 import { Api, TemplatesState, TemplateForm, TemplateRow } from "../globals.slint";
 import {
-    Btn, Card, Field, AreaField, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner,
+    Btn, Card, Field, AreaField, FormRow, FormSlot, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner,
     Chip, Icon, Label, EmptyState
 } from "../components/widgets.slint";
 
@@ -33,9 +34,9 @@ component TemplateCard inherits Rectangle {
                             Rectangle {
                                 width: dt.preferred-width + 14px;
                                 height: 20px;
-                                border-radius: 10px;
+                                border-radius: 16px;
                                 background: Theme.primary-soft;
-                                dt := Text { text: "Default"; font-size: Theme.font-xs; font-weight: 700; color: Theme.primary; }
+                                dt := Text { text: "Default"; font-size: Theme.font-xs; font-weight: 700; color: Theme.link; }
                             }
                         }
                     }
@@ -131,14 +132,14 @@ export component TemplatesPage inherits PageScroll {
 // ---------------------------------------------------------------------------
 
 component InvoicePreview inherits Rectangle {
-    background: white;
+    background: PaperColors.paper;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
     height: layout.preferred-height;
     drop-shadow-blur: 8px;
-    drop-shadow-color: #0f172a14;
+    drop-shadow-color: Theme.shadow-sm;
 
     layout := VerticalLayout {
         Rectangle { height: 5px; background: TemplateForm.accent-preview; }
@@ -150,8 +151,9 @@ component InvoicePreview inherits Rectangle {
                 VerticalLayout {
                     horizontal-stretch: 1;
                     spacing: 2px;
-                    Text { text: TemplateForm.business-name == "" ? "Business name" : TemplateForm.business-name; font-weight: 700; font-size: 14px; color: Theme.text; overflow: elide; }
-                    Text { text: TemplateForm.address; font-size: 10px; color: Theme.text-muted; wrap: word-wrap; max-height: 40px; }
+                    if TemplateForm.has-logo: Image { source: TemplateForm.logo; height: 26px; image-fit: contain; horizontal-alignment: left; }
+                    Text { text: TemplateForm.business-name == "" ? "Business name" : TemplateForm.business-name; font-weight: 700; font-size: 14px; color: PaperColors.ink; overflow: elide; }
+                    Text { text: TemplateForm.address; font-size: 10px; color: PaperColors.muted; wrap: word-wrap; max-height: 40px; }
                 }
                 Text { text: TemplateForm.title; font-size: 18px; font-weight: 700; color: TemplateForm.accent-preview; }
             }
@@ -171,9 +173,9 @@ component InvoicePreview inherits Rectangle {
                     padding-left: 6px;
                     padding-right: 6px;
                     spacing: 6px;
-                    Rectangle { width: w * 180px; border-radius: 3px; background: Theme.neutral-soft; }
+                    Rectangle { width: w * 180px; border-radius: 3px; background: PaperColors.placeholder; }
                     Rectangle { horizontal-stretch: 1; }
-                    Rectangle { width: 34px; border-radius: 3px; background: Theme.neutral-soft; }
+                    Rectangle { width: 34px; border-radius: 3px; background: PaperColors.placeholder; }
                 }
             }
             HorizontalLayout {
@@ -221,6 +223,7 @@ component TemplateFormBody inherits VerticalLayout {
     Card {
         SectionTitle { text: "Template"; }
         Field {
+            key: "template.name";
             label: "Template name *";
             placeholder: "e.g. Standard, Retail, Wholesale";
             text <=> TemplateForm.name;
@@ -229,37 +232,79 @@ component TemplateFormBody inherits VerticalLayout {
 
     Card {
         SectionTitle { text: "Business details"; sub: "Printed at the top of every invoice."; }
-        Field { label: "Business name *"; text <=> TemplateForm.business-name; }
-        AreaField { label: "Address"; text <=> TemplateForm.address; box-height: 70px; }
         HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Phone"; text <=> TemplateForm.phone; }
-            Field { label: "Email"; text <=> TemplateForm.email; }
+            spacing: 14px;
+            Rectangle {
+                width: 96px;
+                height: 64px;
+                border-radius: Theme.radius-sm;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: PaperColors.paper;
+                clip: true;
+                if TemplateForm.has-logo: Image {
+                    source: TemplateForm.logo;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    image-fit: contain;
+                }
+                if !TemplateForm.has-logo: Text {
+                    text: "No logo";
+                    font-size: Theme.font-xs;
+                    color: PaperColors.muted;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Label { text: "Logo"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn {
+                        text: TemplateForm.has-logo ? "Change" : "Add logo";
+                        icon: Icons.upload;
+                        kind: "secondary";
+                        small: true;
+                        clicked => { Api.template-pick-logo(); }
+                    }
+                    if TemplateForm.has-logo: Btn {
+                        text: "Remove";
+                        kind: "danger-ghost";
+                        small: true;
+                        clicked => { Api.template-remove-logo(); }
+                    }
+                }
+            }
         }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Website"; text <=> TemplateForm.website; }
-            Field { label: "Tax / VAT number"; text <=> TemplateForm.tax-id; }
+        Field { key: "template.business-name"; label: "Business name *"; text <=> TemplateForm.business-name; }
+        AreaField { key: "template.address"; label: "Address"; text <=> TemplateForm.address; box-height: 70px; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.phone"; label: "Phone"; text <=> TemplateForm.phone; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.email"; label: "Email"; text <=> TemplateForm.email; }
+        }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.website"; label: "Website"; text <=> TemplateForm.website; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.tax-id"; label: "Tax / VAT number"; text <=> TemplateForm.tax-id; }
         }
     }
 
     Card {
         SectionTitle { text: "Invoice settings"; }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Document title *"; placeholder: "INVOICE"; text <=> TemplateForm.title; }
-            Field { label: "Invoice number prefix *"; placeholder: "INV-"; text <=> TemplateForm.prefix; hint: "Numbers continue across templates."; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.title"; label: "Document title *"; placeholder: "INVOICE"; text <=> TemplateForm.title; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.prefix"; label: "Invoice number prefix *"; placeholder: "INV-"; text <=> TemplateForm.prefix; hint: "Numbers continue across templates."; }
         }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Currency code"; placeholder: "USD"; text <=> TemplateForm.currency-code; }
-            Field { label: "Currency symbol *"; placeholder: "$"; text <=> TemplateForm.currency-symbol; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.currency-code"; label: "Currency code"; placeholder: "USD"; text <=> TemplateForm.currency-code; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.currency-symbol"; label: "Currency symbol *"; placeholder: "$"; text <=> TemplateForm.currency-symbol; }
         }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Tax label"; placeholder: "Tax, VAT, GST"; text <=> TemplateForm.tax-label; }
-            Field { label: "Default tax rate %"; placeholder: "0"; input-type: decimal; text <=> TemplateForm.tax-rate; }
-            Field { label: "Payment terms (days)"; placeholder: "14"; input-type: number; text <=> TemplateForm.terms-days; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.tax-label"; label: "Tax label"; placeholder: "Tax, VAT, GST"; text <=> TemplateForm.tax-label; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.tax-rate"; label: "Default tax rate %"; placeholder: "0"; input-type: decimal; text <=> TemplateForm.tax-rate; }
+            Field { col: FormSlot.col(2); row: FormSlot.row(2); key: "template.terms-days"; label: "Payment terms (days)"; placeholder: "14"; input-type: number; text <=> TemplateForm.terms-days; }
         }
         VerticalLayout {
             spacing: 8px;
@@ -267,31 +312,34 @@ component TemplateFormBody inherits VerticalLayout {
             HorizontalLayout {
                 spacing: 10px;
                 for s in [
-                    { hex: "#4F46E5", c: #4f46e5 },
+                    { hex: "#171717", c: #171717 },
+                    { hex: "#525252", c: #525252 },
                     { hex: "#0EA5E9", c: #0ea5e9 },
                     { hex: "#059669", c: #059669 },
                     { hex: "#D97706", c: #d97706 },
                     { hex: "#DC2626", c: #dc2626 },
                     { hex: "#DB2777", c: #db2777 },
-                    { hex: "#0F172A", c: #0f172a },
                 ]: VerticalLayout {
                     alignment: center;
                     Swatch { hex: s.hex; c: s.c; }
                 }
-                Field {
-                    placeholder: "#4F46E5";
-                    text <=> TemplateForm.accent;
-                    edited => { Api.template-accent-edited(); }
-                }
+            }
+            // Under the swatches, so the row fits a phone.
+            Field {
+                key: "template.accent";
+                max-width: 220px;
+                placeholder: "#171717";
+                text <=> TemplateForm.accent;
+                edited => { Api.template-accent-edited(); }
             }
         }
     }
 
     Card {
         SectionTitle { text: "Footer"; }
-        Field { label: "Thank-you line"; placeholder: "Thank you for your business!"; text <=> TemplateForm.notes; }
-        AreaField { label: "Payment instructions"; placeholder: "Bank name, account number…"; text <=> TemplateForm.payment; box-height: 64px; }
-        AreaField { label: "Terms"; placeholder: "Payment is due within 14 days."; text <=> TemplateForm.terms; box-height: 64px; }
+        Field { key: "template.notes"; label: "Thank-you line"; placeholder: "Thank you for your business!"; text <=> TemplateForm.notes; }
+        AreaField { key: "template.payment"; label: "Payment instructions"; placeholder: "Bank name, account number…"; text <=> TemplateForm.payment; box-height: 64px; }
+        AreaField { key: "template.terms"; label: "Terms"; placeholder: "Payment is due within 14 days."; text <=> TemplateForm.terms; box-height: 64px; }
     }
 }
 

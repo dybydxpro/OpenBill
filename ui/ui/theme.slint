@@ -1,68 +1,144 @@
 // Design tokens shared by every screen.
+//
+// Colour values live in palette.slint. This file maps them to semantic names
+// and picks the light or dark set. Change colours there, not here.
+
+import { Palette } from "std-widgets.slint";
+import { AppPalette, ColorSet } from "palette.slint";
+import { AppState } from "globals.slint";
 
 export global Theme {
+    // Appearance chosen by the user: "system", "light" or "dark".
+    // Set from Rust at startup (saved in the database); MainWindow passes it
+    // on to the std-widgets Palette so built-in widgets match.
+    in-out property <string> mode: "system";
+
+    // True while the dark colours are in use. Read from the std-widgets
+    // Palette, which follows the OS setting in "system" mode. (The Fluent
+    // style draws accent text black in dark mode and white in light mode.)
+    out property <bool> dark: Palette.accent-foreground == #000000;
+
+    property <ColorSet> c: dark ? AppPalette.dark : AppPalette.light;
+
     // Surfaces
-    out property <color> bg: #f5f7fb;
-    out property <color> surface: #ffffff;
-    out property <color> surface-alt: #f8fafc;
-    out property <color> border: #e2e8f0;
-    out property <color> border-strong: #cbd5e1;
+    out property <color> bg: c.bg;                 // page background
+    out property <color> surface: c.white;         // cards, inputs, modals
+    out property <color> surface-alt: c.surface;   // sections, row hover
+    out property <color> border: c.border;         // borders, dividers
+    out property <color> neutral-soft: c.bg;       // grey fills inside cards (tracks, keypad, empty slots)
 
     // Text
-    out property <color> text: #0f172a;
-    out property <color> text-muted: #64748b;
-    out property <color> text-subtle: #94a3b8;
-    out property <color> on-primary: #ffffff;
+    out property <color> text: c.text;
+    out property <color> text-muted: c.text-secondary;
+    out property <color> text-subtle: c.disabled;  // placeholders, disabled text
+    out property <color> link: c.link;             // coloured text and icons
+    out property <color> link-hover: c.link-hover;
 
-    // Brand
-    out property <color> primary: #4f46e5;
-    out property <color> primary-hover: #4338ca;
-    out property <color> primary-pressed: #3730a3;
-    out property <color> primary-soft: #eef2ff;
-    out property <color> primary-soft-2: #e0e7ff;
+    // Primary accent (fills)
+    out property <color> primary: c.primary;
+    out property <color> primary-hover: c.primary-hover;
+    out property <color> primary-soft: c.primary.with-alpha(c.soft-alpha);
+    out property <color> primary-soft-2: c.primary.with-alpha(c.soft-pressed-alpha);
+    out property <color> secondary: c.secondary;
+    out property <color> secondary-hover: c.secondary-hover;
+    out property <color> badge: c.badge;
+    out property <color> accent: c.accent;
+    // Subtle edge for pastel fills so they don't wash out against white.
+    out property <color> accent-border: AppPalette.ink-dark.with-alpha(0.14);
 
-    // Sidebar
-    out property <color> nav-bg: #111827;
-    out property <color> nav-text: #cbd5e1;
-    out property <color> nav-active: #1f2937;
+    // Text and icons on filled backgrounds. The primary (blue) fill always
+    // takes white: buttons, the active nav item, logo tiles and tags. Other
+    // fills pick dark or white by contrast (see text-on below), so their
+    // label colour follows the palette automatically.
+    out property <color> on-primary: AppPalette.ink-light;
+    out property <color> on-danger: text-on(danger);
+    out property <color> on-badge: text-on(badge);
 
-    // Status
-    out property <color> success: #047857;
-    out property <color> success-soft: #ecfdf5;
-    out property <color> warning: #b45309;
-    out property <color> warning-soft: #fffbeb;
-    out property <color> danger: #dc2626;
-    out property <color> danger-hover: #b91c1c;
-    out property <color> danger-soft: #fef2f2;
-    out property <color> neutral-soft: #f1f5f9;
+    // Sidebar and top bar
+    out property <color> nav-bg: c.white;
+    out property <color> nav-title: c.text;
+    out property <color> nav-text: c.text-secondary;
+    out property <color> nav-hover: c.surface;
+    out property <color> status-bar: c.status-bar;
+
+    // Status fills (pair them with an icon or a label, never colour alone)
+    out property <color> success: c.success;
+    out property <color> warning: c.warning;
+    out property <color> danger: c.error;
+    out property <color> danger-hover: c.error.darker(0.15);
+    out property <color> success-soft: c.success.with-alpha(c.status-soft-alpha);
+    out property <color> warning-soft: c.warning.with-alpha(c.status-soft-alpha);
+    out property <color> danger-soft: c.error.with-alpha(c.status-soft-alpha);
+    // Status colours for text and icons. Pastels are too light to read on
+    // white, so light mode uses darker shades; on dark grey the pastels work.
+    out property <color> success-fg: dark ? c.success : c.success.darker(0.8);
+    out property <color> warning-fg: dark ? c.warning : c.warning.darker(0.9);
+    out property <color> danger-fg: dark ? c.error : c.error.darker(0.8);
+
+    // Shadows and scrims
+    out property <color> shadow-sm: c.shadow.with-alpha(dark ? 0.3 : 0.06);
+    out property <color> shadow: c.shadow.with-alpha(dark ? 0.4 : 0.14);
+    out property <color> shadow-lg: c.shadow.with-alpha(dark ? 0.5 : 0.24);
+    out property <color> scrim: c.shadow.with-alpha(dark ? 0.6 : 0.45);
 
     // Shape & type
-    out property <length> radius-sm: 6px;
-    out property <length> radius: 10px;
-    out property <length> radius-lg: 16px;
-    out property <length> font-xs: 11px;
-    out property <length> font-sm: 12px;
-    out property <length> font-md: 14px;
-    out property <length> font-lg: 16px;
-    out property <length> font-xl: 20px;
-    out property <length> font-2xl: 26px;
+    out property <length> radius-sm: 10px;
+    out property <length> radius: 16px;
+    out property <length> radius-lg: 24px;
+    // Phones and tablets get one step larger type and taller controls than
+    // desktop, for finger-sized touch targets. Keyed to the platform, not to
+    // `compact`, so a narrowed desktop window keeps its text size.
+    property <bool> touch: AppState.mobile;
+    out property <length> font-xs: touch ? 13px : 12px;
+    out property <length> font-sm: touch ? 14px : 13px;
+    out property <length> font-md: touch ? 16px : 15px;   // body text, inputs (window default)
+    out property <length> font-lg: touch ? 18px : 17px;
+    out property <length> font-xl: touch ? 22px : 21px;
+    out property <length> font-2xl: touch ? 28px : 27px;
+
+    // Height of form fields (text inputs, drop-downs, search) and buttons, so
+    // they line up when they share a row.
+    out property <length> control-height: touch ? 46px : 40px;
+    out property <length> control-height-sm: touch ? 38px : 34px;
 
     // Responsive breakpoint (set by the main window)
     in-out property <bool> compact: false;
 
+    // The text colour for anything drawn on `bg`: dark ink on light
+    // backgrounds, white on dark ones, whichever has the higher WCAG contrast.
+    public pure function text-on(bg: color) -> color {
+        return root.contrast(bg, AppPalette.ink-dark) >= root.contrast(bg, AppPalette.ink-light)
+            ? AppPalette.ink-dark
+            : AppPalette.ink-light;
+    }
+
+    // WCAG 2 contrast ratio (1 to 21).
+    public pure function contrast(a: color, b: color) -> float {
+        return (max(root.luminance(a), root.luminance(b)) + 0.05)
+            / (min(root.luminance(a), root.luminance(b)) + 0.05);
+    }
+
+    // WCAG relative luminance of an sRGB colour (0 = black, 1 = white).
+    pure function luminance(c: color) -> float {
+        return 0.2126 * root.linear(c.red) + 0.7152 * root.linear(c.green) + 0.0722 * root.linear(c.blue);
+    }
+
+    pure function linear(channel: int) -> float {
+        return channel / 255 <= 0.04045
+            ? channel / 255 / 12.92
+            : pow((channel / 255 + 0.055) / 1.055, 2.4);
+    }
+
+    // Status pills: coloured fill, label in the contrasting text colour.
     public pure function status-fg(status: string) -> color {
+        return status-bg(status) == root.neutral-soft ? root.text-muted : root.text-on(status-bg(status));
+    }
+
+    public pure function status-bg(status: string) -> color {
         if status == "paid" { return root.success; }
         if status == "confirmed" { return root.warning; }
         if status == "cancelled" { return root.danger; }
         if status == "overdue" { return root.danger; }
-        return root.text-muted;
-    }
-
-    public pure function status-bg(status: string) -> color {
-        if status == "paid" { return root.success-soft; }
-        if status == "confirmed" { return root.warning-soft; }
-        if status == "cancelled" { return root.danger-soft; }
-        if status == "overdue" { return root.danger-soft; }
         return root.neutral-soft;
     }
 }
@@ -104,4 +180,6 @@ export global Icons {
     out property <image> clock: @image-url("../assets/icons/clock.svg");
     out property <image> shield: @image-url("../assets/icons/shield.svg");
     out property <image> more: @image-url("../assets/icons/more.svg");
+    out property <image> fingerprint: @image-url("../assets/icons/fingerprint.svg");
+    out property <image> folder: @image-url("../assets/icons/folder.svg");
 }

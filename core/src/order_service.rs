@@ -3,7 +3,7 @@ use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::V
 use serde::{Deserialize, Serialize};
 
 use crate::db::{get_setting, now_string, set_setting};
-use crate::error::{CoreError, Result, invalid};
+use crate::error::{CoreError, FieldErrors, Result, invalid};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -92,35 +92,40 @@ pub struct OrderInput {
 }
 
 impl OrderInput {
+    /// Field keys: `order-date`, `due-date`, `items` (no items at all),
+    /// `item-{i}-description`, `item-{i}-quantity`, `item-{i}-price` (`i`
+    /// counts from 0), `tax-rate`, `discount`.
     pub fn validate(&self) -> Result<()> {
-        let order_date = parse_date(&self.order_date, "Order date")?;
-        let due_date = parse_date(&self.due_date, "Due date")?;
-        if due_date < order_date {
-            return invalid("Due date can't be before the order date.");
+        let mut errors = FieldErrors::default();
+        let order_date = errors.check("order-date", parse_date(&self.order_date, "Order date"));
+        let due_date = errors.check("due-date", parse_date(&self.due_date, "Due date"));
+        if let (Some(order_date), Some(due_date)) = (order_date, due_date)
+            && due_date < order_date
+        {
+            errors.add("due-date", "The due date can't be before the order date.");
         }
         if self.items.is_empty() {
-            return invalid("Add at least one item.");
+            errors.add("items", "Add at least one item.");
         }
         for (i, item) in self.items.iter().enumerate() {
-            let n = i + 1;
             if item.description.trim().is_empty() {
-                return invalid(format!("Item {n}: description is required."));
+                errors.add(format!("item-{i}-description"), "Describe the item or service.");
             }
             if !(item.quantity.is_finite() && item.quantity > 0.0) {
-                return invalid(format!("Item {n}: quantity must be greater than zero."));
+                errors.add(format!("item-{i}-quantity"), "Enter a quantity above zero.");
             }
             if item.unit_price_cents < 0 {
-                return invalid(format!("Item {n}: price can't be negative."));
+                errors.add(format!("item-{i}-price"), "The price can't be negative.");
             }
         }
         if !(0.0..=100.0).contains(&self.tax_rate) {
-            return invalid("Tax rate must be between 0 and 100.");
+            errors.add("tax-rate", "Enter a tax rate from 0 to 100.");
         }
         let subtotal: i64 = self.items.iter().map(OrderItem::line_total_cents).sum();
         if self.discount_cents < 0 || self.discount_cents > subtotal {
-            return invalid("Discount must be between zero and the subtotal.");
+            errors.add("discount", "The discount can't be more than the subtotal.");
         }
-        Ok(())
+        errors.finish()
     }
 
     pub fn totals(&self) -> Totals {
@@ -130,7 +135,7 @@ impl OrderInput {
 
 pub fn parse_date(s: &str, field: &str) -> Result<NaiveDate> {
     NaiveDate::parse_from_str(s.trim(), "%Y-%m-%d")
-        .or_else(|_| invalid(format!("{field} must be a date like 2026-01-31.")))
+        .or_else(|_| invalid(format!("Enter the {} as a date like 2026-01-31.", field.to_lowercase())))
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -443,11 +448,11 @@ fn ensure_customer(conn: &Connection, id: i64) -> Result<()> {
         [id],
         |r| r.get(0),
     )?;
-    if exists {
-        Ok(())
-    } else {
-        invalid("Choose a customer for this order.")
+    let mut errors = FieldErrors::default();
+    if !exists {
+        errors.add("customer", "Choose a customer for this order.");
     }
+    errors.finish()
 }
 
 /// Allocates the next number of a sequence, e.g. `ORD-0007`.
