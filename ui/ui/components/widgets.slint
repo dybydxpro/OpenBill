@@ -160,16 +160,33 @@ component ErrorRing inherits Rectangle {
     border-radius: 5px;
 }
 
-// The line under an input: the error message when there is one, else the hint.
-component FieldNote inherits Text {
+// A field's label, with the gap to the input below it.
+component FieldLabel inherits VerticalLayout {
+    in property <string> text;
+    padding-bottom: 6px;
+    Label { text: root.text; }
+}
+
+// The line under an input: the error message when there is one, else the
+// hint. Takes no room at all when there is neither, so every field without a
+// message ends right at its input.
+component FieldNote inherits VerticalLayout {
     in property <string> error;
     in property <string> hint;
-    text: root.error != "" ? root.error : root.hint;
-    visible: self.text != "";
-    font-size: Theme.font-xs;
-    font-weight: root.error != "" ? 600 : 400;
-    color: root.error != "" ? Theme.danger-fg : Theme.text-muted;
-    wrap: word-wrap;
+    property <string> text: root.error != "" ? root.error : root.hint;
+    padding-top: root.text == "" ? 0px : 5px;
+    Text {
+        text: root.text;
+        visible: root.text != "";
+        // A cap rather than a height, so the wrapped height is still measured
+        // normally (a height bound to the text would loop inside grids).
+        min-height: 0px;
+        max-height: root.text == "" ? 0px : 10000px;
+        font-size: Theme.font-xs;
+        font-weight: root.error != "" ? 600 : 400;
+        color: root.error != "" ? Theme.danger-fg : Theme.text-muted;
+        wrap: word-wrap;
+    }
 }
 
 export component Field inherits VerticalLayout {
@@ -187,7 +204,9 @@ export component Field inherits VerticalLayout {
     callback accepted(string);
     public function focus-input() { input.focus(); }
 
-    spacing: 6px;
+    spacing: 0px;
+    // Content at the top: a taller neighbour in a FormRow only adds room below.
+    alignment: start;
     horizontal-stretch: 1;
     preferred-width: 140px;
 
@@ -196,7 +215,7 @@ export component Field inherits VerticalLayout {
         if root.key != "" && Forms.focus-key == root.key { input.focus(); }
     }
 
-    if root.label != "": Label { text: root.label; }
+    if root.label != "": FieldLabel { text: root.label; }
     box := Rectangle {
         min-width: 80px;
         height: Theme.control-height;
@@ -237,7 +256,8 @@ export component AreaField inherits VerticalLayout {
     out property <string> error: root.key == "" ? "" : Forms.error-for(root.key, Forms.errors-version);
     callback edited(string);
 
-    spacing: 6px;
+    spacing: 0px;
+    alignment: start;
     horizontal-stretch: 1;
     preferred-width: 140px;
 
@@ -246,7 +266,7 @@ export component AreaField inherits VerticalLayout {
         if root.key != "" && Forms.focus-key == root.key { input.focus(); }
     }
 
-    if root.label != "": Label { text: root.label; }
+    if root.label != "": FieldLabel { text: root.label; }
     box := Rectangle {
         min-width: 80px;
         height: root.box-height;
@@ -283,7 +303,8 @@ export component SelectField inherits VerticalLayout {
     out property <string> error: root.key == "" ? "" : Forms.error-for(root.key, Forms.errors-version);
     callback selected(int);
 
-    spacing: 6px;
+    spacing: 0px;
+    alignment: start;
     horizontal-stretch: 1;
     preferred-width: 140px;
 
@@ -292,7 +313,7 @@ export component SelectField inherits VerticalLayout {
         if root.key != "" && Forms.focus-key == root.key { combo.focus(); }
     }
 
-    if root.label != "": Label { text: root.label; }
+    if root.label != "": FieldLabel { text: root.label; }
     box := Rectangle {
         min-width: 80px;
         height: Theme.control-height;
