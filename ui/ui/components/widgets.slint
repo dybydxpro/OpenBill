@@ -3,6 +3,7 @@
 
 import { LineEdit, TextEdit, ComboBox, ScrollView } from "std-widgets.slint";
 import { Theme, Icons } from "../theme.slint";
+import { Forms } from "../globals.slint";
 
 export component Icon inherits Image {
     in property <length> size: 18px;
@@ -30,8 +31,8 @@ export component Btn inherits Rectangle {
         return Theme.text;
     };
 
-    height: small ? 32px : 38px;
-    min-width: small ? 32px : 38px;
+    height: small ? Theme.control-height-sm : Theme.control-height;
+    min-width: self.height;
     border-radius: Theme.radius-sm;
     border-width: kind == "secondary" || filled ? 1px : 0px;
     border-color: filled && enabled ? Theme.accent-border : Theme.border;
@@ -140,72 +141,192 @@ export component Label inherits Text {
     color: Theme.text-muted;
 }
 
+// ---------------------------------------------------------------------------
+// Form fields. Every field looks and behaves the same way:
+// - label above, then the input, then an error message (or a hint) below;
+// - `key` (e.g. "customer.email") links it to its validation message, which
+//   Rust supplies through the Forms global; an invalid field gets a red ring
+//   and its message, and typing in it clears the message;
+// - on focus it asks its scroll area to scroll it into view (also when the
+//   on-screen keyboard opens), and Rust can focus it by key.
+// - fixed preferred width, so fields side by side don't resize while typing.
+// ---------------------------------------------------------------------------
+
+// Red outline drawn over an invalid input (the std-widgets inputs draw their
+// own border, which can't be recoloured).
+component ErrorRing inherits Rectangle {
+    border-width: 2px;
+    border-color: Theme.danger-fg;
+    border-radius: 5px;
+}
+
+// The line under an input: the error message when there is one, else the hint.
+component FieldNote inherits Text {
+    in property <string> error;
+    in property <string> hint;
+    text: root.error != "" ? root.error : root.hint;
+    visible: self.text != "";
+    font-size: Theme.font-xs;
+    font-weight: root.error != "" ? 600 : 400;
+    color: root.error != "" ? Theme.danger-fg : Theme.text-muted;
+    wrap: word-wrap;
+}
+
 export component Field inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
     in property <string> hint;
+    // Links the field to its validation message and focus requests.
+    in property <string> key;
     in property <InputType> input-type: InputType.text;
+    in property <TextHorizontalAlignment> align: left;
     in property <bool> read-only: false;
     in-out property <string> text <=> input.text;
+    out property <string> error: root.key == "" ? "" : Forms.error-for(root.key, Forms.errors-version);
     callback edited(string);
     callback accepted(string);
     public function focus-input() { input.focus(); }
 
     spacing: 6px;
     horizontal-stretch: 1;
+    preferred-width: 140px;
+
+    property <int> focus-version: Forms.focus-version;
+    changed focus-version => {
+        if root.key != "" && Forms.focus-key == root.key { input.focus(); }
+    }
+
     if root.label != "": Label { text: root.label; }
-    input := LineEdit {
+    box := Rectangle {
         min-width: 80px;
-        placeholder-text: root.placeholder;
-        input-type: root.input-type;
-        read-only: root.read-only;
-        edited(t) => { root.edited(t); }
-        accepted(t) => { root.accepted(t); }
+        height: Theme.control-height;
+        input := LineEdit {
+            width: parent.width;
+            height: parent.height;
+            placeholder-text: root.placeholder;
+            input-type: root.input-type;
+            horizontal-alignment: root.align;
+            read-only: root.read-only;
+            edited(t) => {
+                Forms.edited(root.key);
+                root.edited(t);
+            }
+            accepted(t) => { root.accepted(t); }
+            changed has-focus => {
+                if self.has-focus {
+                    Forms.reveal-y = box.absolute-position.y - (root.label != "" ? 28px : 0px);
+                    Forms.reveal-height = box.height + (root.label != "" ? 28px : 0px) + 24px;
+                    Forms.reveal-version += 1;
+                }
+            }
+        }
+        if root.error != "": ErrorRing { }
     }
-    if root.hint != "": Text {
-        text: root.hint;
-        font-size: Theme.font-xs;
-        color: Theme.text-muted;
-        wrap: word-wrap;
-    }
+    FieldNote { error: root.error; hint: root.hint; }
 }
 
 export component AreaField inherits VerticalLayout {
     in property <string> label;
     in property <string> placeholder;
+    in property <string> hint;
+    in property <string> key;
     in property <length> box-height: 84px;
     in property <length> font-size: Theme.font-md;
     in property <string> font-family;
     in-out property <string> text <=> input.text;
+    out property <string> error: root.key == "" ? "" : Forms.error-for(root.key, Forms.errors-version);
     callback edited(string);
 
     spacing: 6px;
     horizontal-stretch: 1;
-    if root.label != "": Label { text: root.label; }
-    input := TextEdit {
-        height: root.box-height;
-        placeholder-text: root.placeholder;
-        wrap: word-wrap;
-        font-size: root.font-size;
-        font-family: root.font-family;
-        edited(t) => { root.edited(t); }
+    preferred-width: 140px;
+
+    property <int> focus-version: Forms.focus-version;
+    changed focus-version => {
+        if root.key != "" && Forms.focus-key == root.key { input.focus(); }
     }
+
+    if root.label != "": Label { text: root.label; }
+    box := Rectangle {
+        min-width: 80px;
+        height: root.box-height;
+        input := TextEdit {
+            width: parent.width;
+            height: parent.height;
+            placeholder-text: root.placeholder;
+            wrap: word-wrap;
+            font-size: root.font-size;
+            font-family: root.font-family;
+            edited(t) => {
+                Forms.edited(root.key);
+                root.edited(t);
+            }
+            changed has-focus => {
+                if self.has-focus {
+                    Forms.reveal-y = box.absolute-position.y - (root.label != "" ? 28px : 0px);
+                    Forms.reveal-height = box.height + (root.label != "" ? 28px : 0px) + 24px;
+                    Forms.reveal-version += 1;
+                }
+            }
+        }
+        if root.error != "": ErrorRing { }
+    }
+    FieldNote { error: root.error; hint: root.hint; }
 }
 
 export component SelectField inherits VerticalLayout {
     in property <string> label;
+    in property <string> hint;
+    in property <string> key;
     in property <[string]> model;
     in-out property <int> current-index <=> combo.current-index;
+    out property <string> error: root.key == "" ? "" : Forms.error-for(root.key, Forms.errors-version);
     callback selected(int);
 
     spacing: 6px;
     horizontal-stretch: 1;
-    if root.label != "": Label { text: root.label; }
-    combo := ComboBox {
-        min-width: 80px;
-        model: root.model;
-        selected => { root.selected(self.current-index); }
+    preferred-width: 140px;
+
+    property <int> focus-version: Forms.focus-version;
+    changed focus-version => {
+        if root.key != "" && Forms.focus-key == root.key { combo.focus(); }
     }
+
+    if root.label != "": Label { text: root.label; }
+    box := Rectangle {
+        min-width: 80px;
+        height: Theme.control-height;
+        combo := ComboBox {
+            width: parent.width;
+            height: parent.height;
+            model: root.model;
+            selected => {
+                Forms.edited(root.key);
+                root.selected(self.current-index);
+            }
+        }
+        if root.error != "": ErrorRing { }
+    }
+    FieldNote { error: root.error; hint: root.hint; }
+}
+
+// A row of fields: side by side on wide screens, one under the other on
+// phones. Place each field with its position in the row:
+//     FormRow {
+//         Field { col: FormSlot.col(0); row: FormSlot.row(0); ... }
+//         Field { col: FormSlot.col(1); row: FormSlot.row(1); ... }
+//     }
+// (A grid rather than a flexbox: a flexbox sizes both directions at once,
+// which loops with the wrapping message under each field.)
+export component FormRow inherits GridLayout {
+    spacing-horizontal: 12px;
+    spacing-vertical: 14px;
+}
+
+// Grid position of the n-th field of a FormRow.
+export global FormSlot {
+    public pure function col(n: int) -> int { return Theme.compact ? 0 : n; }
+    public pure function row(n: int) -> int { return Theme.compact ? n : 0; }
 }
 
 export component StatusPill inherits Rectangle {
@@ -389,7 +510,7 @@ export component SearchBox inherits Rectangle {
     in-out property <string> text <=> input.text;
     callback changed();
 
-    height: 38px;
+    height: Theme.control-height;
     min-width: 180px;
     horizontal-stretch: 1;
     border-radius: Theme.radius-sm;
@@ -413,7 +534,7 @@ export component SearchBox inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                height: 22px;
+                height: input.preferred-height;
                 input := TextInput {
                     font-size: Theme.font-md;
                     color: Theme.text;
@@ -514,6 +635,24 @@ export component PageScroll inherits ScrollView {
     content-width: self.visible-width;
     content-height: inner.preferred-height;
 
+    // Keeps the focused field in view: when it gets focus, and again when the
+    // on-screen keyboard shrinks the page. Fields in dialogs are the dialog's.
+    property <length> reveal-top: -1px;   // field top, in content coordinates
+    property <length> reveal-height;
+    property <int> reveal-version: Forms.reveal-version;
+    changed reveal-version => {
+        if Forms.dialog-open { return; }
+        self.reveal-top = Forms.reveal-y - self.absolute-position.y - self.content-y;
+        self.reveal-height = Forms.reveal-height;
+        self.reveal();
+    }
+    changed visible-height => { self.reveal(); }
+    function reveal() {
+        if self.reveal-top < 0 || Forms.dialog-open { return; }
+        self.content-y = Forms.scroll-to-show(self.content-y, self.reveal-top, self.reveal-height,
+            self.visible-height, self.content-height);
+    }
+
     inner := VerticalLayout {
         x: max(0px, (root.visible-width - self.width) / 2);
         width: min(root.visible-width, root.max-content-width);
@@ -541,53 +680,92 @@ export component Modal inherits Rectangle {
         }
     }
 
+    // Desktop: a card in the middle. Phones: a sheet along the bottom edge
+    // (above the on-screen keyboard while it is open). Both scroll when the
+    // content is taller than the room left.
+    property <bool> sheet: Theme.compact;
     card := Rectangle {
-        width: min(root.width - 24px, root.card-width);
+        width: root.sheet ? root.width : min(root.width - 24px, root.card-width);
         height: min(root.height - 24px, body.preferred-height);
         x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
+        y: root.sheet ? root.height - self.height : (root.height - self.height) / 2;
         background: Theme.surface;
         border-radius: Theme.radius-lg;
+        border-bottom-left-radius: root.sheet ? 0px : Theme.radius-lg;
+        border-bottom-right-radius: root.sheet ? 0px : Theme.radius-lg;
         border-width: 1px;
         border-color: Theme.border;
         drop-shadow-blur: 30px;
         drop-shadow-color: Theme.shadow-lg;
-        drop-shadow-offset-y: 8px;
+        drop-shadow-offset-y: root.sheet ? 0px : 8px;
         clip: true;
 
-        body := VerticalLayout {
-            padding: 24px;
-            spacing: 16px;
-            HorizontalLayout {
-                spacing: 12px;
-                VerticalLayout {
-                    spacing: 4px;
-                    horizontal-stretch: 1;
-                    Text {
-                        text: root.title;
-                        font-size: Theme.font-xl;
-                        font-weight: 700;
-                        color: Theme.text;
-                        wrap: word-wrap;
-                    }
-                    if root.sub != "": Text {
-                        text: root.sub;
-                        font-size: Theme.font-md;
-                        color: Theme.text-muted;
-                        wrap: word-wrap;
-                    }
-                }
-                VerticalLayout {
-                    alignment: start;
-                    Btn {
-                        kind: "ghost";
-                        icon: Icons.close;
-                        small: true;
-                        clicked => { root.close(); }
-                    }
-                }
+        scroll := Flickable {
+            content-height: body.preferred-height;
+            interactive: body.preferred-height > self.height;
+
+            // Same as PageScroll: keep the focused field in view.
+            property <length> reveal-top: -1px;
+            property <length> reveal-height;
+            property <int> reveal-version: Forms.reveal-version;
+            changed reveal-version => {
+                self.reveal-top = Forms.reveal-y - self.absolute-position.y - self.content-y;
+                self.reveal-height = Forms.reveal-height;
+                self.reveal();
             }
-            @children
+            changed height => { self.reveal(); }
+            function reveal() {
+                if self.reveal-top < 0 { return; }
+                self.content-y = Forms.scroll-to-show(self.content-y, self.reveal-top,
+                    self.reveal-height, self.height, self.content-height);
+            }
+
+            body := VerticalLayout {
+                width: scroll.width;
+                padding: 24px;
+                padding-top: root.sheet ? 12px : 24px;
+                spacing: 16px;
+                // Grab handle: marks the phone sheet.
+                if root.sheet: HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 40px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.border;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.title;
+                            font-size: Theme.font-xl;
+                            font-weight: 700;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                        if root.sub != "": Text {
+                            text: root.sub;
+                            font-size: Theme.font-md;
+                            color: Theme.text-muted;
+                            wrap: word-wrap;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        Btn {
+                            kind: "ghost";
+                            icon: Icons.close;
+                            small: true;
+                            clicked => { root.close(); }
+                        }
+                    }
+                }
+                @children
+            }
         }
     }
 }

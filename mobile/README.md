@@ -16,13 +16,19 @@ points and the packaging files.
 ## How mobile differs from desktop
 
 - **Files:** phones have no save/open dialogs that a Rust app can use without
-  Java or Swift glue code. Instead, invoices, CSV reports, template exports and
-  backups are written to an **OpenBilling folder**. Importing a template or
-  restoring a backup shows an in-app list of the matching files in that folder.
+  Java or Swift glue code, so the app has its own.
+  - **Android:** invoices, CSV reports, template exports and backups are saved
+    to **Internal storage > Download**. Choosing a logo, importing a template
+    or restoring a backup opens an in-app browser of the whole internal
+    storage (it starts in Download, with shortcuts to Pictures, Camera,
+    Documents and the app folder). Both need "All files access": the first
+    time, the app opens that Android setting. Until it is allowed, files go
+    to and come from the app folder only.
+  - **iOS:** everything goes through the OpenBilling folder below.
 
-  | Platform | Database (private) | OpenBilling folder (you can reach it) |
+  | Platform | Database (private) | App folder (you can reach it) |
   |----------|--------------------|----------------------------------------|
-  | Android  | app internal storage | `Android/data/com.openbilling.app/files/OpenBilling` (open it with a USB connection or `adb pull`) |
+  | Android  | `Android/data/com.openbilling.app/files` | `Android/data/com.openbilling.app/files/OpenBilling` (open it with a USB connection or `adb pull`) |
   | iOS      | `Library/Application Support/OpenBilling` | Files app → On My iPhone → OpenBilling |
 
 - **Navigation:** on phone-width screens a bottom tab bar replaces the
@@ -36,11 +42,13 @@ points and the packaging files.
   open so the focused field stays reachable.
 - **Clipboard:** "Copy key" uses Slint's own clipboard, which works on
   Android and iOS as well.
-- **Biometric unlock (Android 9+):** after the PIN and recovery key are set
-  up, the app offers fingerprint / face unlock (strong biometrics only). The
-  sign-in screen then opens the system prompt on start, with "Use fingerprint
-  or face" and the PIN pad as fallbacks. A biometric sign-in also clears a PIN
-  lockout. Turn it on or off under Backup & settings. The app is a
+- **Biometric unlock (Android 9+):** on by default once a PIN exists, on
+  phones with a fingerprint or face set up (strong biometrics only). The
+  sign-in screen opens the system prompt by itself, at start and after every
+  lock, with "Use fingerprint or face" and the PIN pad as fallbacks. If
+  Android closes the prompt because it opened too early, the app reopens it
+  (up to 3 times). A biometric sign-in also clears a PIN lockout. Turn it off
+  under Backup & settings, or with "Skip" during first-run setup. The app is a
   NativeActivity with no Java code, so `java/BiometricBridge.java` is compiled
   to a `.dex` at build time and loaded with `InMemoryDexClassLoader`. iOS
   (Face ID / Touch ID) is not implemented yet.
@@ -101,6 +109,62 @@ cargo apk run --target x86_64-linux-android    # emulator
 cargo apk build                                # debug APK in target/debug/apk/
 cargo apk build --release                      # release APK in target/release/apk/
 ```
+
+### Run on the emulator
+
+1. Create a virtual phone once: Android Studio > Device Manager > Create
+   Virtual Device, with an x86_64 system image of Android 8 (API 26) or newer.
+
+2. Start it. Pressing ▶ next to it in Device Manager works, or from a
+   terminal (list the names first, then start one):
+
+   Windows (PowerShell):
+
+   ```powershell
+   & "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -list-avds
+   & "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd Medium_Phone_API_37.0
+   ```
+
+   Linux / macOS:
+
+   ```sh
+   $ANDROID_HOME/emulator/emulator -list-avds
+   $ANDROID_HOME/emulator/emulator -avd Medium_Phone_API_37.0
+   ```
+
+   Leave that window open. In a second terminal, wait until the emulator
+   is ready:
+
+   ```sh
+   adb wait-for-device
+   adb devices          # lists emulator-5554   device
+   ```
+
+3. Build, install and start the app (in `mobile/`):
+
+   ```sh
+   cargo apk run --target x86_64-linux-android            # debug build
+   cargo apk run --release --target x86_64-linux-android  # release build, signed with your key
+   ```
+
+   The `--target` is required: the emulator is x86_64, and a plain build is
+   arm64 only. The first x86_64 build compiles everything for that
+   architecture and takes several minutes; later runs only rebuild what
+   changed.
+
+If the install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the emulator
+already has a build signed with the other key (debug and release builds use
+different keys). Remove it first; this also deletes the app's data on the
+emulator:
+
+```sh
+adb uninstall com.openbilling.app
+```
+
+To try biometric unlock on the emulator: set a screen lock (`adb shell
+locksettings set-pin 1111`), enrol a fingerprint in Settings > Security
+while sending `adb emu finger touch 1` for each touch, then use the same
+command when the app's prompt appears.
 
 ### Release signing key
 
@@ -163,13 +227,8 @@ for `--release`, which uses LTO). After that only changed crates rebuild, so
 keep the `target/` folder between builds. Debug builds are signed with
 `~/.android/debug.keystore`.
 
-To try biometric unlock on the emulator: set a screen lock (`adb shell
-locksettings set-pin 1111`), enrol a fingerprint in Settings > Security
-while sending `adb emu finger touch 1` for each touch, then use the same
-command when the app's prompt appears.
-
 If the app closes on start, read
-`adb shell run-as com.openbilling.app cat files/crash.log`.
+`adb shell cat /sdcard/Android/data/com.openbilling.app/files/crash.log`.
 
 ## iOS (requires a Mac with Xcode)
 

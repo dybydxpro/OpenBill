@@ -19,6 +19,15 @@ const SETTINGS: &str = "settings";
 
 const OK: i32 = 0;
 const CANCELLED: i32 = 1;
+const INTERRUPTED: i32 = 3;
+
+/// How often a sign-in prompt the system closed by itself is reopened.
+const MAX_RETRIES: u32 = 3;
+
+thread_local! {
+    /// Retries used by the current automatic sign-in prompt.
+    static RETRIES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
 
 pub fn init(ctx: &Rc<Ctx>) {
     let ui = ctx.ui();
@@ -29,7 +38,14 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     api.on_biometric_enable(move || prompt(&c, SETUP));
     let c = ctx.clone();
-    api.on_biometric_skip(move || auth_ui::enter_app(&c));
+    api.on_biometric_skip(move || {
+        // Biometric unlock is on by default; skipping it at setup turns it off.
+        if let Err(e) = c.with_conn(|conn| auth_service::set_biometric_enabled(conn, false)) {
+            c.fail(&e);
+        }
+        refresh(&c);
+        auth_ui::enter_app(&c);
+    });
     let c = ctx.clone();
     api.on_set_biometric(move |on| {
         if on {
@@ -84,21 +100,29 @@ pub fn refresh(ctx: &Ctx) {
     s.set_biometric_enabled(enabled);
 }
 
-/// Opens the sign-in prompt shortly after the sign-in screen appears, so the
-/// window is up before the system dialog is drawn over it.
+/// Opens the sign-in prompt by itself whenever the sign-in screen appears (at
+/// start and after locking) on a device with biometrics set up. Waits a moment
+/// so the window is up before the system dialog is drawn over it.
 pub fn prompt_soon(ctx: &Rc<Ctx>) {
+    RETRIES.with(|r| r.set(0));
+    prompt_login_after(ctx, Duration::from_millis(500));
+}
+
+fn prompt_login_after(ctx: &Rc<Ctx>, delay: Duration) {
     if !ready(ctx) {
         return;
     }
     let c = ctx.clone();
-    Timer::single_shot(Duration::from_millis(350), move || {
-        let ui = c.ui();
-        if ui.global::<AppState>().get_screen() == "auth"
-            && ui.global::<AuthState>().get_mode() == "login"
-        {
+    Timer::single_shot(delay, move || {
+        if on_login_screen(&c) {
             prompt(&c, LOGIN);
         }
     });
+}
+
+fn on_login_screen(ctx: &Ctx) -> bool {
+    let ui = ctx.ui();
+    ui.global::<AppState>().get_screen() == "auth" && ui.global::<AuthState>().get_mode() == "login"
 }
 
 fn prompt(ctx: &Rc<Ctx>, purpose: &'static str) {
@@ -130,6 +154,7 @@ fn prompt(ctx: &Rc<Ctx>, purpose: &'static str) {
             let (code, message) = match result {
                 BiometricResult::Success => (OK, String::new()),
                 BiometricResult::Cancelled => (CANCELLED, String::new()),
+                BiometricResult::Interrupted => (INTERRUPTED, String::new()),
                 BiometricResult::Error(m) => (2, m),
             };
             // The OS calls back on its own thread; hop to the UI thread.
@@ -154,7 +179,7 @@ fn on_result(ctx: &Rc<Ctx>, purpose: &str, code: i32, message: &str) {
     match purpose {
         LOGIN => {
             // Ignore a late result if the user already signed in with the PIN.
-            if ui.global::<AppState>().get_screen() != "auth" || auth.get_mode() != "login" {
+            if !on_login_screen(ctx) {
                 return;
             }
             match code {
@@ -163,6 +188,14 @@ fn on_result(ctx: &Rc<Ctx>, purpose: &str, code: i32, message: &str) {
                     Err(e) => auth.set_error(e.to_string().into()),
                 },
                 CANCELLED => {}
+                // Closed by the system (usually: opened before the app was in
+                // front). Reopen it a few times; the button stays as a fallback.
+                INTERRUPTED => {
+                    let tries = RETRIES.with(|r| r.replace(r.get() + 1));
+                    if tries < MAX_RETRIES {
+                        prompt_login_after(ctx, Duration::from_millis(700));
+                    }
+                }
                 _ => auth.set_error(message.into()),
             }
         }
@@ -175,7 +208,7 @@ fn on_result(ctx: &Rc<Ctx>, purpose: &str, code: i32, message: &str) {
                 }
                 Err(e) => auth.set_error(e.to_string().into()),
             },
-            CANCELLED => {}
+            CANCELLED | INTERRUPTED => {}
             _ => auth.set_error(message.into()),
         },
         SETTINGS => {
@@ -184,7 +217,7 @@ fn on_result(ctx: &Rc<Ctx>, purpose: &str, code: i32, message: &str) {
                     Ok(()) => ctx.success("Biometric unlock is on."),
                     Err(e) => ctx.fail(&e),
                 }
-            } else if code != CANCELLED {
+            } else if code != CANCELLED && code != INTERRUPTED {
                 ctx.toast("error", message);
             }
             // Puts the switch back if the prompt was cancelled or failed.

@@ -5,6 +5,7 @@
 
 import { Palette } from "std-widgets.slint";
 import { AppPalette, ColorSet } from "palette.slint";
+import { AppState } from "globals.slint";
 
 export global Theme {
     // Appearance chosen by the user: "system", "light" or "dark".
@@ -45,10 +46,11 @@ export global Theme {
     // Subtle edge for pastel fills so they don't wash out against white.
     out property <color> accent-border: AppPalette.ink-dark.with-alpha(0.14);
 
-    // Text and icons on filled backgrounds: dark on light fills, white on dark
-    // fills, picked by contrast (see text-on below). If a palette colour
-    // changes, its label colour follows automatically.
-    out property <color> on-primary: text-on(primary);
+    // Text and icons on filled backgrounds. The primary (blue) fill always
+    // takes white: buttons, the active nav item, logo tiles and tags. Other
+    // fills pick dark or white by contrast (see text-on below), so their
+    // label colour follows the palette automatically.
+    out property <color> on-primary: AppPalette.ink-light;
     out property <color> on-danger: text-on(danger);
     out property <color> on-badge: text-on(badge);
 
@@ -83,12 +85,21 @@ export global Theme {
     out property <length> radius-sm: 10px;
     out property <length> radius: 16px;
     out property <length> radius-lg: 24px;
-    out property <length> font-xs: 11px;
-    out property <length> font-sm: 12px;
-    out property <length> font-md: 14px;
-    out property <length> font-lg: 16px;
-    out property <length> font-xl: 20px;
-    out property <length> font-2xl: 26px;
+    // Phones and tablets get one step larger type and taller controls than
+    // desktop, for finger-sized touch targets. Keyed to the platform, not to
+    // `compact`, so a narrowed desktop window keeps its text size.
+    property <bool> touch: AppState.mobile;
+    out property <length> font-xs: touch ? 13px : 12px;
+    out property <length> font-sm: touch ? 14px : 13px;
+    out property <length> font-md: touch ? 16px : 15px;   // body text, inputs (window default)
+    out property <length> font-lg: touch ? 18px : 17px;
+    out property <length> font-xl: touch ? 22px : 21px;
+    out property <length> font-2xl: touch ? 28px : 27px;
+
+    // Height of form fields (text inputs, drop-downs, search) and buttons, so
+    // they line up when they share a row.
+    out property <length> control-height: touch ? 46px : 40px;
+    out property <length> control-height-sm: touch ? 38px : 34px;
 
     // Responsive breakpoint (set by the main window)
     in-out property <bool> compact: false;
@@ -170,4 +181,5 @@ export global Icons {
     out property <image> shield: @image-url("../assets/icons/shield.svg");
     out property <image> more: @image-url("../assets/icons/more.svg");
     out property <image> fingerprint: @image-url("../assets/icons/fingerprint.svg");
+    out property <image> folder: @image-url("../assets/icons/folder.svg");
 }

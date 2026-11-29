@@ -2,13 +2,13 @@
 
 use app_core::money::{format_percent, parse_percent};
 use app_core::template_service::{self, Business, Footer, InvoiceTemplate, TemplateSettings};
-use app_core::{CoreError, Result};
+use app_core::{CoreError, FieldErrors, Result};
 use slint::{ComponentHandle, SharedString};
 use std::rc::Rc;
 
 use crate::convert::{hex_color, logo_image, model, template_row};
 use crate::ctx::Ctx;
-use crate::{Api, AppState, TemplateForm, TemplatesState, files, nav};
+use crate::{Api, AppState, TemplateForm, TemplatesState, files, forms, nav};
 
 const XML_FILTER: (&str, &[&str]) = ("Invoice template (XML)", &["xml"]);
 
@@ -99,10 +99,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     api.on_template_export_current(move || match current_xml(&c) {
         Ok((t, xml)) => export(&c, &t.name, &xml),
-        Err(e) => c
-            .ui()
-            .global::<TemplateForm>()
-            .set_error(e.to_string().into()),
+        Err(e) => show_error(&c, &c.ui().global::<TemplateForm>(), &e, ""),
     });
 }
 
@@ -141,15 +138,22 @@ fn fill_form(f: &TemplateForm, t: &InvoiceTemplate) {
     f.set_payment(t.footer.payment_instructions.as_str().into());
 }
 
+/// Reads the form. Every problem is reported against its field (keys as in
+/// `InvoiceTemplate::validate`), not just the first one.
 fn template_from_form(f: &TemplateForm, logo: &str) -> Result<InvoiceTemplate> {
+    let mut errors = FieldErrors::default();
     let days_text = f.get_terms_days();
     let days = if days_text.trim().is_empty() {
         0
     } else {
-        days_text.trim().parse::<u32>().map_err(|_| {
-            CoreError::Validation("Payment terms must be a whole number of days.".into())
-        })?
+        days_text.trim().parse::<u32>().unwrap_or_else(|_| {
+            errors.add("terms-days", "Enter a whole number of days, e.g. 14.");
+            0
+        })
     };
+    let tax_rate = errors
+        .check("tax-rate", parse_percent(&f.get_tax_rate()))
+        .unwrap_or(0.0);
     let t = InvoiceTemplate {
         version: template_service::FORMAT_VERSION,
         name: f.get_name().trim().to_string(),
@@ -168,7 +172,7 @@ fn template_from_form(f: &TemplateForm, logo: &str) -> Result<InvoiceTemplate> {
             currency_symbol: f.get_currency_symbol().trim().to_string(),
             invoice_prefix: f.get_prefix().trim().to_string(),
             tax_label: f.get_tax_label().trim().to_string(),
-            default_tax_rate: parse_percent(&f.get_tax_rate())?,
+            default_tax_rate: tax_rate,
             payment_terms_days: days,
             accent_color: f.get_accent().trim().to_uppercase(),
         },
@@ -178,8 +182,30 @@ fn template_from_form(f: &TemplateForm, logo: &str) -> Result<InvoiceTemplate> {
             payment_instructions: f.get_payment().trim().to_string(),
         },
     };
-    t.validate()?;
+    if let Err(e) = t.validate() {
+        errors.extend_from(e, str::to_string);
+    }
+    errors.finish()?;
     Ok(t)
+}
+
+/// Prefix of this form's field keys (`template.name`, ...).
+const FORM: &str = "template";
+
+/// Shows a failed check: next to the fields on the form tab, as one message
+/// on the XML tab (which has no fields).
+fn show_error(ctx: &Ctx, f: &TemplateForm, e: &CoreError, form_banner: &str) {
+    if f.get_tab() == "form" {
+        let rest = forms::show(ctx, FORM, e);
+        let banner = if matches!(e, CoreError::Fields(_)) && rest.is_empty() {
+            form_banner.to_string()
+        } else {
+            rest
+        };
+        f.set_error(banner.into());
+    } else {
+        f.set_error(e.to_string().into());
+    }
 }
 
 /// The template being edited, validated, plus its XML (from whichever tab is active).
@@ -252,6 +278,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: i64, t: &InvoiceTemplate) {
     f.set_id(id as i32);
     f.set_tab("form".into());
     f.set_error(SharedString::new());
+    forms::clear(ctx, FORM);
     *ctx.logo.borrow_mut() = t.business.logo.clone();
     f.set_xml(display_xml(t).into());
     show_logo(&f, &t.business.logo);
@@ -277,6 +304,9 @@ fn switch_tab(ctx: &Rc<Ctx>, tab: &str) {
             f.set_error(SharedString::new());
             f.set_tab(tab.into());
         }
+        Err(e) if f.get_tab() == "form" => {
+            show_error(ctx, &f, &e, "Fix the highlighted fields before switching to XML.")
+        }
         Err(e) => f.set_error(format!("Fix this before switching: {e}").into()),
     }
 }
@@ -296,10 +326,11 @@ fn save(ctx: &Rc<Ctx>) {
     });
     match result {
         Ok(()) => {
+            forms::clear(ctx, FORM);
             ctx.success("Template saved");
             nav::navigate(ctx, "templates");
         }
-        Err(e) => f.set_error(e.to_string().into()),
+        Err(e) => show_error(ctx, &f, &e, ""),
     }
 }
 

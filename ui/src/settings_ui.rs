@@ -11,6 +11,8 @@ use crate::ctx::Ctx;
 use crate::{Api, SettingsState, Theme, auth_ui, files};
 
 const LAST_BACKUP_KEY: &str = "backup.last";
+/// Folder the last backup was saved in (offered first next time).
+const BACKUP_FOLDER_KEY: &str = "backup.folder";
 const THEME_KEY: &str = "ui.theme";
 const THEME_MODES: [&str; 3] = ["system", "light", "dark"];
 
@@ -91,19 +93,34 @@ pub fn clear_sensitive(ctx: &Ctx) {
     }
 }
 
+/// Lets the user choose where the backup goes (on phones too), starting in
+/// the folder used last time.
 fn create_backup(ctx: &Rc<Ctx>) {
     let name = format!(
         "OpenBilling-backup-{}.{FILE_EXTENSION}",
         Local::now().format("%Y-%m-%d")
     );
-    let Some(path) = files::choose_save_path(
+    let last_folder = ctx
+        .with_conn(|c| get_setting(c, BACKUP_FOLDER_KEY))
+        .ok()
+        .flatten()
+        .map(std::path::PathBuf::from);
+    files::choose_save(
         ctx,
         "Save backup",
         &name,
         ("OpenBilling backup", &[FILE_EXTENSION]),
-    ) else {
-        return;
-    };
+        last_folder.as_deref(),
+        write_backup,
+    );
+}
+
+fn write_backup(ctx: &Rc<Ctx>, path: std::path::PathBuf) {
+    if let Some(folder) = path.parent() {
+        let _ = ctx.with_conn(|c| {
+            set_setting(c, BACKUP_FOLDER_KEY, &folder.display().to_string())
+        });
+    }
     match ctx.with_conn(|c| backup_service::create_backup(c, &path)) {
         Ok(m) => {
             let _ = ctx.with_conn(|c| set_setting(c, LAST_BACKUP_KEY, &now_string()));

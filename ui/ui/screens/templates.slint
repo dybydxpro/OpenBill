@@ -2,7 +2,7 @@ import { Theme, Icons } from "../theme.slint";
 import { PaperColors } from "../palette.slint";
 import { Api, TemplatesState, TemplateForm, TemplateRow } from "../globals.slint";
 import {
-    Btn, Card, Field, AreaField, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner,
+    Btn, Card, Field, AreaField, FormRow, FormSlot, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner,
     Chip, Icon, Label, EmptyState
 } from "../components/widgets.slint";
 
@@ -223,6 +223,7 @@ component TemplateFormBody inherits VerticalLayout {
     Card {
         SectionTitle { text: "Template"; }
         Field {
+            key: "template.name";
             label: "Template name *";
             placeholder: "e.g. Standard, Retail, Wholesale";
             text <=> TemplateForm.name;
@@ -278,37 +279,32 @@ component TemplateFormBody inherits VerticalLayout {
                 }
             }
         }
-        Field { label: "Business name *"; text <=> TemplateForm.business-name; }
-        AreaField { label: "Address"; text <=> TemplateForm.address; box-height: 70px; }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Phone"; text <=> TemplateForm.phone; }
-            Field { label: "Email"; text <=> TemplateForm.email; }
+        Field { key: "template.business-name"; label: "Business name *"; text <=> TemplateForm.business-name; }
+        AreaField { key: "template.address"; label: "Address"; text <=> TemplateForm.address; box-height: 70px; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.phone"; label: "Phone"; text <=> TemplateForm.phone; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.email"; label: "Email"; text <=> TemplateForm.email; }
         }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Website"; text <=> TemplateForm.website; }
-            Field { label: "Tax / VAT number"; text <=> TemplateForm.tax-id; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.website"; label: "Website"; text <=> TemplateForm.website; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.tax-id"; label: "Tax / VAT number"; text <=> TemplateForm.tax-id; }
         }
     }
 
     Card {
         SectionTitle { text: "Invoice settings"; }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Document title *"; placeholder: "INVOICE"; text <=> TemplateForm.title; }
-            Field { label: "Invoice number prefix *"; placeholder: "INV-"; text <=> TemplateForm.prefix; hint: "Numbers continue across templates."; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.title"; label: "Document title *"; placeholder: "INVOICE"; text <=> TemplateForm.title; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.prefix"; label: "Invoice number prefix *"; placeholder: "INV-"; text <=> TemplateForm.prefix; hint: "Numbers continue across templates."; }
         }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Currency code"; placeholder: "USD"; text <=> TemplateForm.currency-code; }
-            Field { label: "Currency symbol *"; placeholder: "$"; text <=> TemplateForm.currency-symbol; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.currency-code"; label: "Currency code"; placeholder: "USD"; text <=> TemplateForm.currency-code; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.currency-symbol"; label: "Currency symbol *"; placeholder: "$"; text <=> TemplateForm.currency-symbol; }
         }
-        HorizontalLayout {
-            spacing: 12px;
-            Field { label: "Tax label"; placeholder: "Tax, VAT, GST"; text <=> TemplateForm.tax-label; }
-            Field { label: "Default tax rate %"; placeholder: "0"; input-type: decimal; text <=> TemplateForm.tax-rate; }
-            Field { label: "Payment terms (days)"; placeholder: "14"; input-type: number; text <=> TemplateForm.terms-days; }
+        FormRow {
+            Field { col: FormSlot.col(0); row: FormSlot.row(0); key: "template.tax-label"; label: "Tax label"; placeholder: "Tax, VAT, GST"; text <=> TemplateForm.tax-label; }
+            Field { col: FormSlot.col(1); row: FormSlot.row(1); key: "template.tax-rate"; label: "Default tax rate %"; placeholder: "0"; input-type: decimal; text <=> TemplateForm.tax-rate; }
+            Field { col: FormSlot.col(2); row: FormSlot.row(2); key: "template.terms-days"; label: "Payment terms (days)"; placeholder: "14"; input-type: number; text <=> TemplateForm.terms-days; }
         }
         VerticalLayout {
             spacing: 8px;
@@ -327,20 +323,23 @@ component TemplateFormBody inherits VerticalLayout {
                     alignment: center;
                     Swatch { hex: s.hex; c: s.c; }
                 }
-                Field {
-                    placeholder: "#171717";
-                    text <=> TemplateForm.accent;
-                    edited => { Api.template-accent-edited(); }
-                }
+            }
+            // Under the swatches, so the row fits a phone.
+            Field {
+                key: "template.accent";
+                max-width: 220px;
+                placeholder: "#171717";
+                text <=> TemplateForm.accent;
+                edited => { Api.template-accent-edited(); }
             }
         }
     }
 
     Card {
         SectionTitle { text: "Footer"; }
-        Field { label: "Thank-you line"; placeholder: "Thank you for your business!"; text <=> TemplateForm.notes; }
-        AreaField { label: "Payment instructions"; placeholder: "Bank name, account number…"; text <=> TemplateForm.payment; box-height: 64px; }
-        AreaField { label: "Terms"; placeholder: "Payment is due within 14 days."; text <=> TemplateForm.terms; box-height: 64px; }
+        Field { key: "template.notes"; label: "Thank-you line"; placeholder: "Thank you for your business!"; text <=> TemplateForm.notes; }
+        AreaField { key: "template.payment"; label: "Payment instructions"; placeholder: "Bank name, account number…"; text <=> TemplateForm.payment; box-height: 64px; }
+        AreaField { key: "template.terms"; label: "Terms"; placeholder: "Payment is due within 14 days."; text <=> TemplateForm.terms; box-height: 64px; }
     }
 }
 

@@ -68,11 +68,11 @@ pub fn format_amount(cents: i64) -> String {
 pub fn format_money(cents: i64, symbol: &str) -> String {
     let amount = format_amount(cents.abs());
     let sign = if cents < 0 { "-" } else { "" };
-    // Alphabetic symbols ("Rs", "USD") read better with a space.
-    if symbol.chars().last().is_some_and(|c| c.is_alphabetic()) {
-        format!("{sign}{symbol} {amount}")
+    // Always a space between the currency and the amount: "$ 10.50", "Rs 10.50".
+    if symbol.is_empty() {
+        format!("{sign}{amount}")
     } else {
-        format!("{sign}{symbol}{amount}")
+        format!("{sign}{symbol} {amount}")
     }
 }
 
@@ -100,8 +100,11 @@ mod tests {
         assert!(parse_money("abc.def.").is_err());
         assert_eq!(format_amount(123456789), "1,234,567.89");
         assert_eq!(format_amount(5), "0.05");
-        assert_eq!(format_money(-1050, "$"), "-$10.50");
+        // Always a space between the currency and the amount.
+        assert_eq!(format_money(-1050, "$"), "-$ 10.50");
         assert_eq!(format_money(1050, "Rs"), "Rs 10.50");
+        assert_eq!(format_money(1050, "₨"), "₨ 10.50");
+        assert_eq!(format_money(1050, ""), "10.50");
         assert_eq!(format_quantity(2.0), "2");
         assert_eq!(format_quantity(1.25), "1.25");
     }

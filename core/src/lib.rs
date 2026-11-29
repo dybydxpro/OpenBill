@@ -15,7 +15,7 @@ pub mod pdf_service;
 pub mod report_service;
 pub mod template_service;
 
-pub use error::{CoreError, Result};
+pub use error::{CoreError, FieldError, FieldErrors, Result};
 pub use rusqlite;
 
 use rusqlite::Connection;

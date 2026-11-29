@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::convert::{customer_row, model};
 use crate::ctx::Ctx;
-use crate::{Api, CustomersState, orders_ui};
+use crate::{Api, CustomersState, forms, orders_ui};
 
 pub fn init(ctx: &Rc<Ctx>) {
     let ui = ctx.ui();
@@ -84,8 +84,12 @@ fn open_dialog(ctx: &Rc<Ctx>, id: Option<i64>, from_order: bool) {
             .into(),
     );
     s.set_error(SharedString::new());
+    forms::clear(ctx, FORM);
     s.set_dialog_visible(true);
 }
+
+/// Prefix of this form's field keys (`customer.name`, ...).
+const FORM: &str = "customer";
 
 fn save(ctx: &Rc<Ctx>) {
     let ui_ = ctx.ui();
@@ -118,7 +122,7 @@ fn save(ctx: &Rc<Ctx>) {
                 refresh(ctx);
             }
         }
-        Err(e) => s.set_error(e.to_string().into()),
+        Err(e) => s.set_error(forms::show(ctx, FORM, &e).into()),
     }
 }
 

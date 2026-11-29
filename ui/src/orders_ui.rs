@@ -6,14 +6,14 @@ use app_core::money::{
     parse_quantity,
 };
 use app_core::order_service::{self, OrderFilter, OrderInput, OrderItem, OrderStatus, compute_totals};
-use app_core::{customer_service, invoice_service, pdf_service, template_service};
+use app_core::{FieldErrors, customer_service, invoice_service, pdf_service, template_service};
 use chrono::{Duration as Days, Local};
 use slint::{ComponentHandle, Model, SharedString};
 use std::rc::Rc;
 
 use crate::convert::{model, order_rows, strings, version_rows};
 use crate::ctx::{Ctx, ItemDraft, status_from_index, status_index};
-use crate::{Api, ItemRow, OrderForm, OrderView, OrdersState, files, nav};
+use crate::{Api, ItemRow, OrderForm, OrderView, OrdersState, files, forms, nav};
 
 pub fn init(ctx: &Rc<Ctx>) {
     let ui = ctx.ui();
@@ -52,6 +52,8 @@ pub fn init(ctx: &Rc<Ctx>) {
         if i < c.items_model.row_count() && c.items_model.row_count() > 1 {
             c.draft.borrow_mut().items.remove(i);
             c.items_model.remove(i);
+            // Rows below moved up, so their messages would point at the wrong row.
+            forms::clear_prefix(&c, "order.item-");
             recalc(&c);
         }
     });
@@ -198,6 +200,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     draft.symbol = template.settings.currency_symbol.clone();
     form.set_tax_label(template.settings.tax_label.as_str().into());
     form.set_error(SharedString::new());
+    forms::clear(ctx, FORM);
 
     match &order {
         Some(o) => {
@@ -348,18 +351,24 @@ fn template_chosen(ctx: &Rc<Ctx>, index: i32) {
     recalc(ctx);
 }
 
+/// Prefix of this form's field keys (`order.customer`, `order.item-0-price`, ...).
+const FORM: &str = "order";
+
+/// Reads the editor. Every problem is reported against its field, with item
+/// keys numbered like the rows on screen (`item-<row>-quantity`).
 fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
+    let mut errors = FieldErrors::default();
     let customer_id = ctx
         .customer_ids
         .borrow()
         .get(form.get_customer_index().max(0) as usize)
         .copied()
-        .filter(|_| form.get_customer_index() >= 0)
-        .ok_or_else(|| {
-            app_core::CoreError::Validation("Choose a customer for this order.".into())
-        })?;
+        .filter(|_| form.get_customer_index() >= 0);
+    if customer_id.is_none() {
+        errors.add("customer", "Choose a customer for this order.");
+    }
     let template_id = ctx
         .template_ids
         .borrow()
@@ -367,32 +376,58 @@ fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
         .copied();
 
     let mut items = Vec::new();
-    for (i, d) in ctx.draft.borrow().items.iter().enumerate() {
+    // Screen row of each item sent to the core (blank rows are skipped).
+    let mut rows = Vec::new();
+    let draft = ctx.draft.borrow();
+    for (i, d) in draft.items.iter().enumerate() {
         let blank = d.description.trim().is_empty() && d.price.trim().is_empty();
-        if blank && ctx.draft.borrow().items.len() > 1 {
-            continue; // ignore empty trailing rows
+        if blank && draft.items.len() > 1 {
+            continue; // ignore empty extra rows
         }
-        let n = i + 1;
-        let wrap =
-            |e: app_core::CoreError| app_core::CoreError::Validation(format!("Item {n}: {e}"));
+        let quantity = errors.check(&format!("item-{i}-quantity"), parse_quantity(&d.quantity));
+        let price = errors.check(&format!("item-{i}-price"), parse_money(&d.price));
+        rows.push(i);
         items.push(OrderItem {
             description: d.description.trim().to_string(),
-            quantity: parse_quantity(&d.quantity).map_err(wrap)?,
-            unit_price_cents: parse_money(&d.price).map_err(wrap)?,
+            // Unreadable numbers are already reported; these stand-ins keep
+            // the other checks going.
+            quantity: quantity.unwrap_or(1.0),
+            unit_price_cents: price.unwrap_or(0),
         });
     }
+    drop(draft);
 
-    Ok(OrderInput {
-        customer_id,
+    let input = OrderInput {
+        customer_id: customer_id.unwrap_or(0),
         template_id,
         status: status_from_index(form.get_status_index()),
         order_date: form.get_order_date().to_string(),
         due_date: form.get_due_date().to_string(),
         notes: form.get_notes().to_string(),
-        discount_cents: parse_money(&form.get_discount())?,
-        tax_rate: parse_percent(&form.get_tax_rate())?,
+        discount_cents: errors
+            .check("discount", parse_money(&form.get_discount()))
+            .unwrap_or(0),
+        tax_rate: errors
+            .check("tax-rate", parse_percent(&form.get_tax_rate()))
+            .unwrap_or(0.0),
         items,
-    })
+    };
+    if let Err(e) = input.validate() {
+        errors.extend_from(e, |key| screen_item_key(key, &rows));
+    }
+    errors.finish()?;
+    Ok(input)
+}
+
+/// Renumbers a core item key (`item-<n>-…`, counting the items sent) to the
+/// row on screen. Other keys are unchanged.
+fn screen_item_key(key: &str, rows: &[usize]) -> String {
+    let renumbered = key.strip_prefix("item-").and_then(|rest| {
+        let (n, field) = rest.split_once('-')?;
+        let row = rows.get(n.parse::<usize>().ok()?)?;
+        Some(format!("item-{row}-{field}"))
+    });
+    renumbered.unwrap_or_else(|| key.to_string())
 }
 
 fn save(ctx: &Rc<Ctx>) {
@@ -408,6 +443,7 @@ fn save(ctx: &Rc<Ctx>) {
     match result {
         Ok(saved_id) => {
             form.set_error(SharedString::new());
+            forms::clear(ctx, FORM);
             ctx.success(if id.is_some() {
                 "Order updated"
             } else {
@@ -415,9 +451,7 @@ fn save(ctx: &Rc<Ctx>) {
             });
             open_view(ctx, saved_id);
         }
-        Err(e) => {
-            form.set_error(e.to_string().into());
-        }
+        Err(e) => form.set_error(forms::show(ctx, FORM, &e).into()),
     }
 }
 
@@ -599,5 +633,19 @@ pub fn open_version(ctx: &Rc<Ctx>, version_id: i64) {
     match result {
         Ok((snap, bytes)) => files::preview(ctx, &snap.file_name(), &bytes),
         Err(e) => ctx.fail(&e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::screen_item_key;
+
+    #[test]
+    fn item_keys_follow_the_rows_on_screen() {
+        // Rows 1 and 3 were blank and skipped: the core saw rows 0, 2 and 4.
+        let rows = [0, 2, 4];
+        assert_eq!(screen_item_key("item-1-quantity", &rows), "item-2-quantity");
+        assert_eq!(screen_item_key("item-2-price", &rows), "item-4-price");
+        assert_eq!(screen_item_key("discount", &rows), "discount");
     }
 }

@@ -25,6 +25,8 @@ public final class BiometricBridge extends BiometricPrompt.AuthenticationCallbac
     static final int SUCCESS = 0;
     static final int CANCELLED = 1;
     static final int ERROR = 2;
+    /** The system closed the prompt (app not in front yet, screen off, ...). */
+    static final int INTERRUPTED = 3;
 
     /** Implemented in Rust (mobile/src/android.rs). Called once per prompt. */
     private static native void onResult(int code, String message);
@@ -100,9 +102,12 @@ public final class BiometricBridge extends BiometricPrompt.AuthenticationCallbac
     @Override
     public void onAuthenticationError(int errorCode, CharSequence errString) {
         // The "Use PIN" button is reported through onClick, not here.
-        boolean cancelled = errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
-                || errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED;
-        finish(cancelled ? CANCELLED : ERROR, errString == null ? "" : errString.toString());
+        // BIOMETRIC_ERROR_CANCELED is the system, not the user: it happens when
+        // the prompt opens before the activity is in front, so Rust retries.
+        int code = errorCode == BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED ? CANCELLED
+                : errorCode == BiometricPrompt.BIOMETRIC_ERROR_CANCELED ? INTERRUPTED
+                : ERROR;
+        finish(code, errString == null ? "" : errString.toString());
     }
 
     // onAuthenticationFailed (a finger that doesn't match) is not final: the

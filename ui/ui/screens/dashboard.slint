@@ -86,11 +86,15 @@ component GettingStarted inherits Card {
                 Text { text: i + 1; color: Theme.link; font-weight: 700; }
             }
         }
+        // Explicit heights: Slint measures a `for` row at its single-line
+        // width, so on narrow screens the wrapped lines weren't counted and the
+        // steps spilled out of the card. `preferred-height` is the wrapped
+        // height at the width the text actually gets.
         VerticalLayout {
             horizontal-stretch: 1;
             spacing: 2px;
-            Text { text: step.title; font-weight: 700; color: Theme.text; wrap: word-wrap; }
-            Text { text: step.body; color: Theme.text-muted; font-size: Theme.font-sm; wrap: word-wrap; }
+            Text { text: step.title; font-weight: 700; color: Theme.text; wrap: word-wrap; height: self.preferred-height; }
+            Text { text: step.body; color: Theme.text-muted; font-size: Theme.font-sm; wrap: word-wrap; height: self.preferred-height; }
         }
         VerticalLayout {
             alignment: center;

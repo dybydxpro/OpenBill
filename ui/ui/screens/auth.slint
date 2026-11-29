@@ -192,7 +192,9 @@ export component AuthScreen inherits Rectangle {
         // Brand panel (wide screens only)
         if root.wide: Rectangle {
             width: 42%;
-            background: @linear-gradient(150deg, Theme.primary 0%, Theme.badge 100%);
+            // Ends on the deeper purple (not the light lavender badge colour)
+            // so the white on-primary text stays readable across the panel.
+            background: @linear-gradient(150deg, Theme.primary 0%, Theme.secondary 100%);
             VerticalLayout {
                 padding: 48px;
                 spacing: 18px;
@@ -367,6 +369,7 @@ export component AuthScreen inherits Rectangle {
                         if mode == "reset-key": VerticalLayout {
                             spacing: 14px;
                             key-edit := LineEdit {
+                                height: Theme.control-height;
                                 placeholder-text: "XXXXX-XXXXX-XXXXX-XXXXX-XXXXX";
                                 text <=> AuthState.key-input;
                                 font-size: Theme.font-lg;

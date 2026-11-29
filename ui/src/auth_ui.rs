@@ -44,6 +44,12 @@ pub fn show_auth(ctx: &Rc<Ctx>) {
 }
 
 pub fn lock(ctx: &Rc<Ctx>) {
+    lock_screen(ctx);
+    // Locked from inside the app: open the biometric prompt straight away.
+    crate::biometric_ui::prompt_soon(ctx);
+}
+
+fn lock_screen(ctx: &Rc<Ctx>) {
     // Drop anything sensitive that may still be on screen.
     let ui = ctx.ui();
     ui.global::<AppState>().set_confirm_visible(false);

@@ -2,10 +2,10 @@
 //!
 //! * **Desktop** (`desktop` feature): native save/open dialogs, and previews
 //!   open in the system's default app.
-//! * **Mobile**: there are no native dialogs, so files are written to and read
-//!   from one export folder that the user can reach (on iOS through the Files
-//!   app, on Android under `Android/data/<app>/files`). Picking a file shows an
-//!   in-app list of that folder.
+//! * **Mobile**: there are no native dialogs. New files go to the shared
+//!   Download folder on Android (once "All files access" is granted) or to the
+//!   app's export folder. Picking a file opens an in-app browser: on Android
+//!   it covers the whole internal storage, elsewhere the export folder.
 
 use slint::ComponentHandle;
 use std::path::{Path, PathBuf};
@@ -36,6 +36,9 @@ pub enum BiometricResult {
     Success,
     /// The user dismissed the prompt or chose "Use PIN".
     Cancelled,
+    /// The system closed the prompt, e.g. because it opened before the app
+    /// was in front. Worth trying again.
+    Interrupted,
     /// Too many attempts, hardware error, etc. The text comes from the OS.
     Error(String),
 }
@@ -81,8 +84,19 @@ pub type Filter<'a> = (&'a str, &'a [&'a str]);
 
 type PickAction = Box<dyn FnOnce(&Rc<Ctx>, PathBuf)>;
 
+/// The in-app file browser while it is open.
 pub struct PendingPick {
-    files: Vec<PathBuf>,
+    /// Folder shown now.
+    dir: PathBuf,
+    /// Shortcuts as (label, folder). The browser never goes above them.
+    places: Vec<(String, PathBuf)>,
+    /// File extensions that can be picked, without the dot.
+    extensions: Vec<String>,
+    /// What the rows on screen point at: (path, is a folder).
+    entries: Vec<(PathBuf, bool)>,
+    /// Choosing a folder to save in ("Save here") rather than a file.
+    folder_mode: bool,
+    /// Gets the chosen file, or in folder mode the chosen folder.
     action: PickAction,
 }
 
@@ -193,27 +207,58 @@ fn save_dir(ctx: &Ctx, app_folder: &Path) -> PathBuf {
     app_folder.to_path_buf()
 }
 
-/// Folders the in-app file picker looks in.
-fn pick_dirs(ctx: &Ctx, app_folder: &Path) -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    if let Some(dir) = ctx.platform.public_downloads.as_ref().and_then(|p| p.usable()) {
-        dirs.push(dir.to_path_buf());
+/// Shortcuts of the in-app file browser. On Android with "All files access"
+/// that is the whole internal storage plus its usual folders; otherwise only
+/// the app's own folder (and the system screen to grant access is opened).
+fn pick_places(ctx: &Ctx, app_folder: &Path) -> Vec<(String, PathBuf)> {
+    let mut places = Vec::new();
+    if let Some(public) = &ctx.platform.public_downloads {
+        match public.dir.parent().filter(|_| (public.has_access)()) {
+            Some(storage) => {
+                places.push(("Internal storage".to_string(), storage.to_path_buf()));
+                for (label, name) in [
+                    ("Download", "Download"),
+                    ("Pictures", "Pictures"),
+                    ("Camera", "DCIM"),
+                    ("Documents", "Documents"),
+                ] {
+                    let dir = storage.join(name);
+                    if dir.is_dir() {
+                        places.push((label.to_string(), dir));
+                    }
+                }
+            }
+            None => {
+                (public.request_access)();
+                ctx.toast(
+                    "info",
+                    "Allow “All files access” for OpenBilling to browse your phone's storage. Showing the OpenBilling folder for now.",
+                );
+            }
+        }
     }
-    dirs.push(app_folder.to_path_buf());
-    dirs
+    places.push(("OpenBilling".to_string(), app_folder.to_path_buf()));
+    places
 }
 
 /// Short description of where a file went, for toasts.
 pub fn saved_label(ctx: &Ctx, path: &Path) -> String {
     match &ctx.platform.files {
-        FileAccess::Folder(_) => {
-            let in_downloads = ctx
+        FileAccess::Folder(app_folder) => {
+            // Relative to internal storage when it's there (e.g.
+            // "Documents/Backups/x.obbackup"); the app folder reads "OpenBilling".
+            if let Ok(rest) = path.strip_prefix(app_folder) {
+                return format!("OpenBilling/{}", rest.display()).replace('\\', "/");
+            }
+            let storage = ctx
                 .platform
                 .public_downloads
                 .as_ref()
-                .is_some_and(|p| path.starts_with(&p.dir));
-            let folder = if in_downloads { "Download" } else { "OpenBilling" };
-            format!("{folder}/{}", display_name(path))
+                .and_then(|p| p.dir.parent());
+            match storage.and_then(|s| path.strip_prefix(s).ok()) {
+                Some(rest) => rest.display().to_string().replace('\\', "/"),
+                None => path.display().to_string(),
+            }
         }
         #[cfg(feature = "desktop")]
         FileAccess::Native => display_name(path),
@@ -265,76 +310,259 @@ pub fn pick(
             }
         }
         FileAccess::Folder(dir) => {
-            let _ = std::fs::create_dir_all(dir);
-            let mut files: Vec<(PathBuf, std::fs::Metadata)> = pick_dirs(ctx, dir)
-                .iter()
-                .filter_map(|d| std::fs::read_dir(d).ok())
-                .flat_map(|entries| {
-                    entries
-                        .filter_map(Result::ok)
-                        .filter_map(|e| e.metadata().ok().map(|m| (e.path(), m)))
-                        .filter(|(p, m)| {
-                            m.is_file()
-                                && p.extension().is_some_and(|ext| {
-                                    filter.1.iter().any(|f| ext.eq_ignore_ascii_case(f))
-                                })
-                        })
-                        .collect::<Vec<_>>()
-                })
-                .collect();
-            files.sort_by_key(|(_, m)| std::cmp::Reverse(m.modified().ok()));
-
-            let rows: Vec<FileRow> = files
-                .iter()
-                .map(|(p, m)| FileRow {
-                    name: display_name(p).into(),
-                    detail: format!(
-                        "{} · {}",
-                        m.modified()
-                            .ok()
-                            .map(|t| chrono::DateTime::<chrono::Local>::from(t)
-                                .format("%Y-%m-%d %H:%M")
-                                .to_string())
-                            .unwrap_or_default(),
-                        human_size(m.len())
-                    )
-                    .into(),
-                })
-                .collect();
-
-            let ui = ctx.ui();
-            let fp = ui.global::<FilePicker>();
-            fp.set_title(title.into());
-            fp.set_files(model(rows));
-            fp.set_empty_text(
-                format!(
-                    "No {} files yet. Copy one into your Download folder or the folder below, then try again.",
-                    filter
-                        .1
-                        .iter()
-                        .map(|e| format!(".{e}"))
-                        .collect::<Vec<_>>()
-                        .join(" / ")
-                )
-                .into(),
-            );
-            fp.set_visible(true);
-            *ctx.pending_pick.borrow_mut() = Some(PendingPick {
-                files: files.into_iter().map(|(p, _)| p).collect(),
-                action: Box::new(action),
-            });
+            open_browser(ctx, dir, title, filter, false, None, Box::new(action));
         }
     }
 }
 
-/// Called by the in-app picker.
+/// Lets the user choose where to save `file_name`, then runs `action` with
+/// the full path (a free name in the chosen folder). Desktop: the system save
+/// dialog. Phones: the in-app browser in folder mode ("Save here"), opened in
+/// `start` when that folder still exists, else in Download.
+pub fn choose_save(
+    ctx: &Rc<Ctx>,
+    title: &str,
+    file_name: &str,
+    filter: Filter,
+    start: Option<&Path>,
+    action: impl FnOnce(&Rc<Ctx>, PathBuf) + 'static,
+) {
+    match &ctx.platform.files {
+        #[cfg(feature = "desktop")]
+        FileAccess::Native => {
+            let _ = start;
+            if let Some(path) = choose_save_path(ctx, title, file_name, filter) {
+                action(ctx, path);
+            }
+        }
+        FileAccess::Folder(dir) => {
+            let file_name = file_name.to_string();
+            let save_in = move |ctx: &Rc<Ctx>, folder: PathBuf| {
+                action(ctx, unique_path(&folder, &file_name));
+            };
+            open_browser(ctx, dir, title, filter, true, start, Box::new(save_in));
+        }
+    }
+}
+
+/// Opens the in-app browser (phones). It starts in `start` when given and
+/// reachable, else in Download, else in the app folder.
+fn open_browser(
+    ctx: &Rc<Ctx>,
+    app_folder: &Path,
+    title: &str,
+    filter: Filter,
+    folder_mode: bool,
+    start: Option<&Path>,
+    action: PickAction,
+) {
+    let _ = std::fs::create_dir_all(app_folder);
+    let places = pick_places(ctx, app_folder);
+    let reachable =
+        |d: &Path| d.is_dir() && places.iter().any(|(_, place)| d.starts_with(place));
+    let start = start
+        .filter(|d| reachable(d))
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| {
+            places
+                .iter()
+                .find(|(label, _)| label == "Download")
+                .unwrap_or(&places[0])
+                .1
+                .clone()
+        });
+    *ctx.pending_pick.borrow_mut() = Some(PendingPick {
+        dir: start,
+        places,
+        extensions: filter.1.iter().map(|e| e.to_string()).collect(),
+        entries: Vec::new(),
+        folder_mode,
+        action,
+    });
+    let ui = ctx.ui();
+    let fp = ui.global::<FilePicker>();
+    fp.set_title(title.into());
+    fp.set_choose_folder(folder_mode);
+    fp.set_visible(true);
+    show_folder(ctx);
+}
+
+/// "Save here": the browser is choosing a folder, and the user chose the one
+/// shown.
+pub fn pick_here(ctx: &Rc<Ctx>) {
+    let pending = ctx.pending_pick.borrow_mut().take_if(|p| p.folder_mode);
+    if let Some(PendingPick { dir, action, .. }) = pending {
+        ctx.ui().global::<FilePicker>().set_visible(false);
+        action(ctx, dir);
+    }
+}
+
+/// Fills the browser with the current folder: subfolders (A to Z), then the
+/// files that can be picked (newest first). Hidden entries are left out.
+fn show_folder(ctx: &Ctx) {
+    let mut pending = ctx.pending_pick.borrow_mut();
+    let Some(p) = pending.as_mut() else {
+        return;
+    };
+
+    let mut folders = Vec::new();
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(&p.dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if display_name(&path).starts_with('.') {
+            continue;
+        }
+        // fs::metadata follows symbolic links (the storage root has some).
+        let Ok(meta) = std::fs::metadata(&path) else {
+            continue;
+        };
+        if meta.is_dir() {
+            folders.push(path);
+        } else if !p.folder_mode
+            && meta.is_file()
+            && path.extension().is_some_and(|ext| {
+                p.extensions.iter().any(|e| ext.eq_ignore_ascii_case(e))
+            })
+        {
+            files.push((path, meta));
+        }
+    }
+    folders.sort_by_key(|f| display_name(f).to_lowercase());
+    files.sort_by_key(|(_, m)| std::cmp::Reverse(m.modified().ok()));
+
+    let mut rows: Vec<FileRow> = folders
+        .iter()
+        .map(|f| FileRow {
+            name: display_name(f).into(),
+            detail: "Folder".into(),
+            folder: true,
+        })
+        .collect();
+    rows.extend(files.iter().map(|(f, m)| FileRow {
+        name: display_name(f).into(),
+        detail: format!(
+            "{} · {}",
+            m.modified()
+                .ok()
+                .map(|t| chrono::DateTime::<chrono::Local>::from(t)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string())
+                .unwrap_or_default(),
+            human_size(m.len())
+        )
+        .into(),
+        folder: false,
+    }));
+    p.entries = folders
+        .into_iter()
+        .map(|f| (f, true))
+        .chain(files.into_iter().map(|(f, _)| (f, false)))
+        .collect();
+
+    // The most specific shortcut containing this folder names the location.
+    let place = p
+        .places
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, dir))| p.dir.starts_with(dir))
+        .max_by_key(|(_, (_, dir))| dir.components().count());
+    let location = match place {
+        Some((_, (label, dir))) => std::iter::once(label.clone())
+            .chain(
+                p.dir
+                    .strip_prefix(dir)
+                    .unwrap_or(Path::new(""))
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().to_string()),
+            )
+            .collect::<Vec<_>>()
+            .join(" › "),
+        None => p.dir.display().to_string(),
+    };
+    let extensions = p
+        .extensions
+        .iter()
+        .map(|e| format!(".{e}"))
+        .collect::<Vec<_>>()
+        .join(" / ");
+
+    let ui = ctx.ui();
+    let fp = ui.global::<FilePicker>();
+    fp.set_files(model(rows));
+    fp.set_location(location.into());
+    fp.set_can_up(can_go_up(p));
+    fp.set_places(model(
+        p.places.iter().map(|(label, _)| label.into()).collect(),
+    ));
+    fp.set_place(place.map_or(-1, |(i, _)| i as i32));
+    fp.set_empty_text(
+        if p.folder_mode {
+            "No folders in here. Tap “Save here” to use this folder.".to_string()
+        } else {
+            format!("No folders or {extensions} files here.")
+        }
+        .into(),
+    );
+}
+
+/// True when the current folder is inside a shortcut, not one itself.
+fn can_go_up(p: &PendingPick) -> bool {
+    p.places
+        .iter()
+        .any(|(_, dir)| p.dir != *dir && p.dir.starts_with(dir))
+}
+
+/// Called by the in-app browser: opens a folder or picks a file.
 pub fn picked(ctx: &Rc<Ctx>, index: i32) {
-    ctx.ui().global::<FilePicker>().set_visible(false);
-    let pending = ctx.pending_pick.borrow_mut().take();
-    if let Some(PendingPick { files, action }) = pending
-        && let Some(path) = usize::try_from(index).ok().and_then(|i| files.get(i))
-    {
-        action(ctx, path.clone());
+    let entry = ctx.pending_pick.borrow().as_ref().and_then(|p| {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| p.entries.get(i).cloned())
+    });
+    match entry {
+        Some((dir, true)) => {
+            if let Some(p) = ctx.pending_pick.borrow_mut().as_mut() {
+                p.dir = dir;
+            }
+            show_folder(ctx);
+        }
+        Some((file, false)) => {
+            ctx.ui().global::<FilePicker>().set_visible(false);
+            let pending = ctx.pending_pick.borrow_mut().take();
+            if let Some(PendingPick { action, .. }) = pending {
+                action(ctx, file);
+            }
+        }
+        None => {}
+    }
+}
+
+/// Goes to the parent folder. Returns false when already at a shortcut.
+pub fn pick_up(ctx: &Ctx) -> bool {
+    let moved = match ctx.pending_pick.borrow_mut().as_mut() {
+        Some(p) if can_go_up(p) => p.dir.pop(),
+        _ => false,
+    };
+    if moved {
+        show_folder(ctx);
+    }
+    moved
+}
+
+/// Jumps to one of the shortcuts.
+pub fn pick_place(ctx: &Ctx, index: i32) {
+    let jumped = match ctx.pending_pick.borrow_mut().as_mut() {
+        Some(p) => match usize::try_from(index).ok().and_then(|i| p.places.get(i)) {
+            Some((_, dir)) => {
+                p.dir = dir.clone();
+                true
+            }
+            None => false,
+        },
+        None => false,
+    };
+    if jumped {
+        show_folder(ctx);
     }
 }
 

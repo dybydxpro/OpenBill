@@ -107,7 +107,13 @@ fn biometric_unlock_toggle() {
     let c = app.conn();
     // Needs a PIN first: the PIN is always the fallback.
     assert!(auth_service::set_biometric_enabled(c, true).is_err());
+    assert!(!auth_service::biometric_enabled(c).unwrap());
     auth_service::setup(c, "205813", "205813").unwrap();
+
+    // On by default once a PIN exists (used when the device has biometrics)...
+    assert!(auth_service::biometric_enabled(c).unwrap());
+    // ...until the user turns it off.
+    auth_service::set_biometric_enabled(c, false).unwrap();
     assert!(!auth_service::biometric_enabled(c).unwrap());
     assert!(auth_service::biometric_signed_in(c).is_err());
 
@@ -324,3 +330,69 @@ fn logo_is_embedded_in_pdf_and_snapshot() {
     assert!(with_logo.len() > without.len() + 10_000);
 }
 
+
+/// The field keys of a failed form check, in order.
+fn field_keys<T: std::fmt::Debug>(result: Result<T>) -> Vec<String> {
+    match result {
+        Err(CoreError::Fields(list)) => list.into_iter().map(|e| e.field).collect(),
+        other => panic!("expected field errors, got {other:?}"),
+    }
+}
+
+#[test]
+fn customer_form_reports_every_field() {
+    let app = App::open_in_memory().unwrap();
+    let bad = CustomerInput {
+        name: " ".into(),
+        email: "not an email".into(),
+        ..Default::default()
+    };
+    assert_eq!(
+        field_keys(customer_service::create(app.conn(), &bad)),
+        ["name", "email"]
+    );
+}
+
+#[test]
+fn order_form_reports_every_field() {
+    let app = App::open_in_memory().unwrap();
+    let c = customer(&app, "Asha");
+    let mut input = order_input(c, "2026-03-10");
+    input.due_date = "2026-03-01".into();
+    input.items[1].description = " ".into();
+    input.items[1].quantity = 0.0;
+    input.tax_rate = 120.0;
+    input.discount_cents = 1_000_000;
+    assert_eq!(
+        field_keys(order_service::create(app.conn(), &input)),
+        [
+            "due-date",
+            "item-1-description",
+            "item-1-quantity",
+            "tax-rate",
+            "discount"
+        ]
+    );
+
+    // A date that isn't a date is reported on its own field.
+    let mut input = order_input(c, "2026-03-10");
+    input.order_date = "10/03/2026".into();
+    assert_eq!(
+        field_keys(order_service::create(app.conn(), &input)),
+        ["order-date"]
+    );
+}
+
+#[test]
+fn template_form_reports_every_field() {
+    let mut t = InvoiceTemplate::default();
+    t.validate().unwrap();
+    t.name = String::new();
+    t.business.name = String::new();
+    t.settings.invoice_prefix = "INV #".into();
+    t.settings.accent_color = "blue".into();
+    assert_eq!(
+        field_keys(t.validate()),
+        ["name", "business-name", "prefix", "accent"]
+    );
+}

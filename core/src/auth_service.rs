@@ -128,10 +128,12 @@ pub fn regenerate_recovery_key(conn: &Connection, pin: &str) -> Result<String> {
     Ok(key)
 }
 
-/// Whether the user chose to unlock with the device's biometrics (fingerprint
-/// or face). The OS does the actual check; this only records the choice.
+/// Whether to unlock with the device's biometrics (fingerprint or face). On by
+/// default once a PIN exists, so a phone with biometrics set up offers them
+/// straight away; off only when the user turned it off. The OS does the
+/// actual check; this only records the choice.
 pub fn biometric_enabled(conn: &Connection) -> Result<bool> {
-    Ok(get_setting(conn, KEY_BIOMETRIC)?.as_deref() == Some("1"))
+    Ok(is_initialized(conn)? && get_setting(conn, KEY_BIOMETRIC)?.as_deref() != Some("0"))
 }
 
 /// Turns biometric unlock on or off. Requires a PIN to exist, because the PIN

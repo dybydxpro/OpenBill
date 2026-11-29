@@ -137,6 +137,7 @@ extern "system" fn on_result(mut env: JNIEnv, _class: JClass, code: jint, messag
     finish(match code {
         0 => BiometricResult::Success,
         1 => BiometricResult::Cancelled,
+        3 => BiometricResult::Interrupted,
         _ => BiometricResult::Error(message),
     });
 }

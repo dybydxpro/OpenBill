@@ -39,6 +39,14 @@ pub fn init(ctx: &Rc<Ctx>) {
     api.on_file_picked(move |i| crate::files::picked(&c, i));
     let c = ctx.clone();
     api.on_file_picker_cancel(move || crate::files::cancel_pick(&c));
+    let c = ctx.clone();
+    api.on_file_picker_up(move || {
+        crate::files::pick_up(&c);
+    });
+    let c = ctx.clone();
+    api.on_file_picker_place(move |i| crate::files::pick_place(&c, i));
+    let c = ctx.clone();
+    api.on_file_picker_here(move || crate::files::pick_here(&c));
 }
 
 /// Loads fresh data for `page` and shows it.
@@ -87,7 +95,10 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         return true;
     }
     if ui.global::<FilePicker>().get_visible() {
-        crate::files::cancel_pick(ctx);
+        // Back steps out of a folder first, then closes the browser.
+        if !crate::files::pick_up(ctx) {
+            crate::files::cancel_pick(ctx);
+        }
         return true;
     }
     if ui.global::<CustomersState>().get_dialog_visible() {
