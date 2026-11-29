@@ -51,10 +51,10 @@ export component OrderRowView inherits Rectangle {
         padding-left: 16px;
         padding-right: 16px;
         spacing: 12px;
-        Text { text: root.data.order-no; width: 100px; font-weight: 600; color: Theme.primary; vertical-alignment: center; overflow: elide; }
+        Text { text: root.data.order-no; width: 100px; font-weight: 600; color: Theme.link; vertical-alignment: center; overflow: elide; }
         Text { text: root.data.customer; horizontal-stretch: 1; color: Theme.text; vertical-alignment: center; overflow: elide; }
         Text { text: root.data.date; width: 92px; color: Theme.text-muted; vertical-alignment: center; }
-        Text { text: root.data.due; width: 92px; color: root.data.overdue ? Theme.danger : Theme.text-muted; vertical-alignment: center; }
+        Text { text: root.data.due; width: 92px; color: root.data.overdue ? Theme.danger-fg : Theme.text-muted; vertical-alignment: center; }
         Text {
             text: root.data.invoice-no == "" ? "—" : (root.data.versions > 1 ? root.data.invoice-no + " · v" + root.data.versions : root.data.invoice-no);
             width: 96px;
@@ -525,7 +525,7 @@ component VersionRowView inherits Rectangle {
                 spacing: 6px;
                 alignment: start;
                 Text { text: root.v.total; font-weight: 700; color: Theme.text; }
-                if root.v.latest: Text { text: "Latest"; font-size: Theme.font-xs; color: Theme.primary; font-weight: 700; vertical-alignment: center; }
+                if root.v.latest: Text { text: "Latest"; font-size: Theme.font-xs; color: Theme.link; font-weight: 700; vertical-alignment: center; }
             }
             Text {
                 text: root.v.note == "" ? root.v.created : root.v.created + " · " + root.v.note;
@@ -614,7 +614,7 @@ component OrderSideCards inherits VerticalLayout {
             }
             Row {
                 Text { text: "Due date"; color: Theme.text-muted; }
-                Text { text: OrderView.due; color: OrderView.overdue ? Theme.danger : Theme.text; horizontal-alignment: right; }
+                Text { text: OrderView.due; color: OrderView.overdue ? Theme.danger-fg : Theme.text; horizontal-alignment: right; }
             }
             Row {
                 Text { text: "Template"; color: Theme.text-muted; }

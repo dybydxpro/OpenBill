@@ -1,6 +1,6 @@
 //! PIN setup, sign-in and recovery-key reset.
 
-use app_core::auth::{self, PIN_LENGTH};
+use app_core::auth_service::{self, PIN_LENGTH};
 use slint::{ComponentHandle, SharedString, Timer};
 use std::rc::Rc;
 use std::time::Duration;
@@ -37,9 +37,10 @@ pub fn init(ctx: &Rc<Ctx>) {
 
 /// Shows the sign-in screen (or first-run setup when no PIN exists).
 pub fn show_auth(ctx: &Rc<Ctx>) {
-    let initialized = ctx.with_conn(auth::is_initialized).unwrap_or(false);
+    let initialized = ctx.with_conn(auth_service::is_initialized).unwrap_or(false);
     ctx.ui().global::<AppState>().set_screen("auth".into());
     set_mode(ctx, if initialized { "login" } else { "setup-pin" });
+    crate::biometric_ui::refresh(ctx);
 }
 
 pub fn lock(ctx: &Rc<Ctx>) {
@@ -145,7 +146,7 @@ fn submit_pin(ctx: &Rc<Ctx>) {
 
     match mode.as_str() {
         "setup-pin" | "reset-pin" => {
-            if let Err(e) = auth::validate_new_pin(&pin, &pin) {
+            if let Err(e) = auth_service::validate_new_pin(&pin, &pin) {
                 return show_error(ctx, e.to_string());
             }
             *ctx.first_pin.borrow_mut() = pin;
@@ -170,10 +171,10 @@ fn submit_pin(ctx: &Rc<Ctx>) {
                 return show_error(ctx, "The PINs didn't match. Please choose your PIN again.");
             }
             let result = if mode == "setup-confirm" {
-                ctx.with_conn(|c| auth::setup(c, &first, &pin))
+                ctx.with_conn(|c| auth_service::setup(c, &first, &pin))
             } else {
                 let key = ctx.reset_key.borrow().clone();
-                ctx.with_conn(|c| auth::reset_with_recovery_key(c, &key, &first, &pin))
+                ctx.with_conn(|c| auth_service::reset_with_recovery_key(c, &key, &first, &pin))
             };
             match result {
                 Ok(recovery_key) => {
@@ -200,7 +201,7 @@ fn submit_pin(ctx: &Rc<Ctx>) {
                 }
             }
         }
-        "login" => match ctx.with_conn(|c| auth::verify_pin(c, &pin)) {
+        "login" => match ctx.with_conn(|c| auth_service::verify_pin(c, &pin)) {
             Ok(()) => enter_app(ctx),
             Err(e) => show_error(ctx, e.to_string()),
         },
@@ -212,13 +213,21 @@ fn auth_continue(ctx: &Rc<Ctx>) {
     let ui_ = ctx.ui();
     let s = ui_.global::<AuthState>();
     match s.get_mode().as_str() {
-        "setup-key" | "reset-done" if s.get_key_saved() => enter_app(ctx),
+        // Fresh setup: offer biometric unlock when the phone has it.
+        "setup-key" if s.get_key_saved() => {
+            if crate::biometric_ui::available(ctx) {
+                set_mode(ctx, "setup-biometric");
+            } else {
+                enter_app(ctx);
+            }
+        }
+        "reset-done" if s.get_key_saved() => enter_app(ctx),
         "reset-key" => {
             let key = s.get_key_input().to_string();
             s.set_busy(true);
             let c = ctx.clone();
             Timer::single_shot(Duration::from_millis(60), move || {
-                match c.with_conn(|conn| auth::verify_recovery_key(conn, &key)) {
+                match c.with_conn(|conn| auth_service::verify_recovery_key(conn, &key)) {
                     Ok(()) => {
                         *c.reset_key.borrow_mut() = key;
                         set_mode(&c, "reset-pin");
@@ -236,7 +245,7 @@ fn auth_continue(ctx: &Rc<Ctx>) {
     }
 }
 
-fn enter_app(ctx: &Rc<Ctx>) {
+pub fn enter_app(ctx: &Rc<Ctx>) {
     set_mode(ctx, "login");
     let ui = ctx.ui();
     ui.global::<AppState>().set_screen("app".into());

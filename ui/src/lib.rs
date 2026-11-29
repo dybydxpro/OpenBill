@@ -10,6 +10,7 @@
 //! ```
 
 mod auth_ui;
+mod biometric_ui;
 mod convert;
 mod ctx;
 mod customers_ui;
@@ -23,7 +24,7 @@ mod reports_ui;
 mod settings_ui;
 mod templates_ui;
 
-pub use files::{FileAccess, Platform, PublicDownloads};
+pub use files::{BiometricDone, BiometricResult, Biometrics, FileAccess, Platform, PublicDownloads};
 
 slint::include_modules!();
 
@@ -45,6 +46,8 @@ pub fn run(platform: Platform, app: app_core::App) -> Result<(), slint::Platform
     templates_ui::init(&ctx);
     reports_ui::init(&ctx);
     settings_ui::init(&ctx);
+    biometric_ui::init(&ctx);
+    biometric_ui::prompt_soon(&ctx);
 
     ui.run()
 }

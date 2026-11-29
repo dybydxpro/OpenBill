@@ -14,6 +14,8 @@ use slint::android::AndroidApp;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+mod biometric;
+
 const PACKAGE: &str = "com.openbilling.app";
 const DOWNLOAD_DIR: &str = "/storage/emulated/0/Download";
 
@@ -46,7 +48,8 @@ pub fn main(app: AndroidApp) {
         has_access,
         request_access,
     };
-    if let Err(e) = crate::run(data_dir.clone(), export_dir, None, Some(downloads)) {
+    let biometrics = Some(biometric::biometrics());
+    if let Err(e) = crate::run(data_dir.clone(), export_dir, None, Some(downloads), biometrics) {
         let _ = std::fs::write(data_dir.join("startup-error.log"), e.to_string());
     }
 }

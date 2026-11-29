@@ -1,8 +1,8 @@
 //! In-app invoice preview (phones have no PDF viewer we can open from here).
 
-use app_core::invoices::InvoiceSnapshot;
+use app_core::invoice_service::InvoiceSnapshot;
 use app_core::money::{format_money, format_percent, format_quantity};
-use app_core::orders::OrderStatus;
+use app_core::order_service::OrderStatus;
 use slint::ComponentHandle;
 
 use crate::convert::{hex_color, logo_image, model, strings};

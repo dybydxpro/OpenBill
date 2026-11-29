@@ -8,6 +8,8 @@ points and the packaging files.
 |------|---------|
 | `src/lib.rs` | `android_main` (Android entry point) and `run()` shared by all platforms |
 | `src/main.rs` | iOS entry point. On Windows, macOS or Linux it opens a phone-sized preview |
+| `src/android.rs`, `src/android/biometric.rs` | Android storage access and the biometric prompt (JNI) |
+| `java/` | `BiometricBridge.java`, compiled to a `.dex` by `build.rs` and loaded at runtime |
 | `android/res` | Android launcher icons |
 | `ios/` | XcodeGen project, `Info.plist` and app icon for iOS |
 
@@ -34,6 +36,14 @@ points and the packaging files.
   open so the focused field stays reachable.
 - **Clipboard:** "Copy key" uses Slint's own clipboard, which works on
   Android and iOS as well.
+- **Biometric unlock (Android 9+):** after the PIN and recovery key are set
+  up, the app offers fingerprint / face unlock (strong biometrics only). The
+  sign-in screen then opens the system prompt on start, with "Use fingerprint
+  or face" and the PIN pad as fallbacks. A biometric sign-in also clears a PIN
+  lockout. Turn it on or off under Backup & settings. The app is a
+  NativeActivity with no Java code, so `java/BiometricBridge.java` is compiled
+  to a `.dex` at build time and loaded with `InMemoryDexClassLoader`. iOS
+  (Face ID / Touch ID) is not implemented yet.
 
 ## Preview on a computer
 
@@ -46,13 +56,39 @@ OPENBILLING_DATA_DIR=./demo-data cargo run -p app-mobile
 
 One-time setup:
 
-```sh
-rustup target add aarch64-linux-android x86_64-linux-android
-cargo install cargo-apk
-# Android SDK with: platforms;android-35, build-tools, ndk;29.0.14206865
-export ANDROID_HOME=$HOME/Android/Sdk                 # Windows: %LOCALAPPDATA%\Android\Sdk
-export ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/29.0.14206865
-```
+1. Install the Rust targets and `cargo-apk`:
+
+   ```sh
+   rustup target add aarch64-linux-android x86_64-linux-android
+   cargo install cargo-apk
+   ```
+
+2. Install the Android SDK (Android Studio, or `sdkmanager`) with
+   `platforms;android-35`, build-tools, and `ndk;29.0.14206865`
+   (Android Studio: SDK Manager > SDK Tools > NDK (Side by side)), plus a
+   JDK 17 or newer (`JAVA_HOME` set, or `javac` on PATH). `build.rs` uses
+   `javac` and the build-tools' d8 to compile the biometric bridge.
+
+3. Set the environment variables. `cargo apk` fails with
+   `Android NDK is not found` if `ANDROID_NDK_ROOT` is missing.
+
+   Linux / macOS (add to your shell profile):
+
+   ```sh
+   export ANDROID_HOME=$HOME/Android/Sdk
+   export ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/29.0.14206865
+   ```
+
+   Windows (PowerShell, persists for your user):
+
+   ```powershell
+   $sdk = "$env:LOCALAPPDATA\Android\Sdk"
+   [Environment]::SetEnvironmentVariable("ANDROID_HOME", $sdk, "User")
+   [Environment]::SetEnvironmentVariable("ANDROID_NDK_ROOT", "$sdk\ndk\29.0.14206865", "User")
+   ```
+
+   Open a **new** terminal (restart VS Code if you use its terminal) so the
+   variables take effect. Check with `echo $env:ANDROID_NDK_ROOT`.
 
 NDK 29 supports API levels up to 35, so the app targets API 35. `cargo-apk`
 ignores SDK platform folders it can't parse, such as `android-36.1`.
@@ -79,8 +115,17 @@ With no `--target`, `cargo apk build` packages every target in
 isn't supported: Slint's Skia renderer has no prebuilt binaries for it, and
 Google Play requires 64-bit builds anyway.
 
-Debug builds use `~/.android/debug.keystore`. Debug APKs are large (about
-440 MB) because they keep full debug symbols. Release builds are stripped.
+Debug builds use `~/.android/debug.keystore`. A debug APK is about 130–170 MB
+per ABI: the code is unoptimised, although dependencies carry no debug info
+and the library is stripped of debug sections (`strip = "strip"` above).
+Without `--target` it contains both ABIs, so roughly double that. A release
+APK is about 20 MB. Use `--release` for anything you install for real or
+share.
+
+To try biometric unlock on the emulator: set a screen lock (`adb shell
+locksettings set-pin 1111`), enrol a fingerprint in Settings > Security
+while sending `adb emu finger touch 1` for each touch, then use the same
+command when the app's prompt appears.
 
 If the app closes on start, read
 `adb shell run-as com.openbilling.app cat files/crash.log`.

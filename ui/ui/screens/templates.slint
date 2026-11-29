@@ -1,4 +1,5 @@
 import { Theme, Icons } from "../theme.slint";
+import { PaperColors } from "../palette.slint";
 import { Api, TemplatesState, TemplateForm, TemplateRow } from "../globals.slint";
 import {
     Btn, Card, Field, AreaField, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner,
@@ -35,7 +36,7 @@ component TemplateCard inherits Rectangle {
                                 height: 20px;
                                 border-radius: 16px;
                                 background: Theme.primary-soft;
-                                dt := Text { text: "Default"; font-size: Theme.font-xs; font-weight: 700; color: Theme.primary; }
+                                dt := Text { text: "Default"; font-size: Theme.font-xs; font-weight: 700; color: Theme.link; }
                             }
                         }
                     }
@@ -131,14 +132,14 @@ export component TemplatesPage inherits PageScroll {
 // ---------------------------------------------------------------------------
 
 component InvoicePreview inherits Rectangle {
-    background: white;
+    background: PaperColors.paper;
     border-radius: Theme.radius-sm;
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
     height: layout.preferred-height;
     drop-shadow-blur: 8px;
-    drop-shadow-color: #0f172a14;
+    drop-shadow-color: Theme.shadow-sm;
 
     layout := VerticalLayout {
         Rectangle { height: 5px; background: TemplateForm.accent-preview; }
@@ -151,8 +152,8 @@ component InvoicePreview inherits Rectangle {
                     horizontal-stretch: 1;
                     spacing: 2px;
                     if TemplateForm.has-logo: Image { source: TemplateForm.logo; height: 26px; image-fit: contain; horizontal-alignment: left; }
-                    Text { text: TemplateForm.business-name == "" ? "Business name" : TemplateForm.business-name; font-weight: 700; font-size: 14px; color: Theme.text; overflow: elide; }
-                    Text { text: TemplateForm.address; font-size: 10px; color: Theme.text-muted; wrap: word-wrap; max-height: 40px; }
+                    Text { text: TemplateForm.business-name == "" ? "Business name" : TemplateForm.business-name; font-weight: 700; font-size: 14px; color: PaperColors.ink; overflow: elide; }
+                    Text { text: TemplateForm.address; font-size: 10px; color: PaperColors.muted; wrap: word-wrap; max-height: 40px; }
                 }
                 Text { text: TemplateForm.title; font-size: 18px; font-weight: 700; color: TemplateForm.accent-preview; }
             }
@@ -172,9 +173,9 @@ component InvoicePreview inherits Rectangle {
                     padding-left: 6px;
                     padding-right: 6px;
                     spacing: 6px;
-                    Rectangle { width: w * 180px; border-radius: 3px; background: Theme.neutral-soft; }
+                    Rectangle { width: w * 180px; border-radius: 3px; background: PaperColors.placeholder; }
                     Rectangle { horizontal-stretch: 1; }
-                    Rectangle { width: 34px; border-radius: 3px; background: Theme.neutral-soft; }
+                    Rectangle { width: 34px; border-radius: 3px; background: PaperColors.placeholder; }
                 }
             }
             HorizontalLayout {
@@ -238,7 +239,7 @@ component TemplateFormBody inherits VerticalLayout {
                 border-radius: Theme.radius-sm;
                 border-width: 1px;
                 border-color: Theme.border;
-                background: white;
+                background: PaperColors.paper;
                 clip: true;
                 if TemplateForm.has-logo: Image {
                     source: TemplateForm.logo;
@@ -249,7 +250,7 @@ component TemplateFormBody inherits VerticalLayout {
                 if !TemplateForm.has-logo: Text {
                     text: "No logo";
                     font-size: Theme.font-xs;
-                    color: Theme.text-subtle;
+                    color: PaperColors.muted;
                     horizontal-alignment: center;
                     vertical-alignment: center;
                 }

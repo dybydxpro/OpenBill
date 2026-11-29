@@ -42,7 +42,7 @@ pub struct Business {
     pub website: String,
     #[serde(default)]
     pub tax_id: String,
-    /// Logo as base64-encoded PNG (see [`crate::logo`]); empty for none.
+    /// Logo as base64-encoded PNG (see [`crate::logo_service`]); empty for none.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub logo: String,
 }

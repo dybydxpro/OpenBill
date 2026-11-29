@@ -27,7 +27,7 @@ component InvoiceRowView inherits Rectangle {
                 background: Theme.primary-soft;
                 Icon {
                     source: Icons.invoice;
-                    colorize: Theme.primary;
+                    colorize: Theme.link;
                     size: 18px;
                 }
             }
@@ -39,7 +39,7 @@ component InvoiceRowView inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text { text: root.data.invoice-no; font-weight: 700; color: Theme.text; }
-                Text { text: "v" + root.data.version; font-size: Theme.font-sm; font-weight: 600; color: Theme.text-subtle; }
+                Text { text: "v" + root.data.version; font-size: Theme.font-sm; font-weight: 600; color: Theme.text-muted; }
             }
             Text {
                 text: root.data.customer + " · " + root.data.order-no;

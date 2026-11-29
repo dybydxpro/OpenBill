@@ -1,6 +1,6 @@
 //! Page routing and shell-level callbacks (toasts, confirmations, clipboard).
 
-use app_core::templates;
+use app_core::template_service;
 use slint::ComponentHandle;
 use std::rc::Rc;
 
@@ -58,7 +58,7 @@ pub fn navigate(ctx: &Rc<Ctx>, page: &str) {
 }
 
 pub fn refresh_business_name(ctx: &Ctx) {
-    if let Ok(t) = ctx.with_conn(templates::get_default) {
+    if let Ok(t) = ctx.with_conn(template_service::get_default) {
         ctx.ui()
             .global::<AppState>()
             .set_business_name(t.template.business.name.as_str().into());
@@ -104,6 +104,10 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         return match mode.as_str() {
             "setup-confirm" | "reset-key" | "reset-pin" | "reset-confirm" => {
                 ui.global::<Api>().invoke_auth_back();
+                true
+            }
+            "setup-biometric" => {
+                ui.global::<Api>().invoke_biometric_skip();
                 true
             }
             _ => false,

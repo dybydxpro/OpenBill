@@ -21,22 +21,25 @@ export component Btn inherits Rectangle {
     callback clicked();
 
     property <bool> has-icon: root.icon.width > 0;
+    property <bool> filled: kind == "primary" || kind == "danger";
     property <color> fg: {
-        if kind == "primary" || kind == "danger" { return Theme.on-primary; }
-        if kind == "ghost" { return Theme.primary; }
-        if kind == "danger-ghost" { return Theme.danger; }
+        if !enabled { return Theme.text-subtle; }
+        if filled { return kind == "danger" ? Theme.on-danger : Theme.on-primary; }
+        if kind == "ghost" { return ta.has-hover ? Theme.link-hover : Theme.link; }
+        if kind == "danger-ghost" { return Theme.danger-fg; }
         return Theme.text;
     };
 
     height: small ? 32px : 38px;
     min-width: small ? 32px : 38px;
     border-radius: Theme.radius-sm;
-    opacity: enabled ? 1.0 : 0.45;
-    border-width: kind == "secondary" ? 1px : 0px;
-    border-color: Theme.border-strong;
+    border-width: kind == "secondary" || filled ? 1px : 0px;
+    border-color: filled && enabled ? Theme.accent-border : Theme.border;
     background: {
+        // Disabled: grey fill with disabled text (see fg).
+        if !enabled { return filled ? Theme.border : (kind == "secondary" ? Theme.surface : transparent); }
         if kind == "primary" {
-            return ta.pressed ? Theme.primary-pressed : ta.has-hover ? Theme.primary-hover : Theme.primary;
+            return ta.pressed || ta.has-hover ? Theme.primary-hover : Theme.primary;
         }
         if kind == "danger" {
             return ta.pressed || ta.has-hover ? Theme.danger-hover : Theme.danger;
@@ -94,7 +97,7 @@ export component Card inherits Rectangle {
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 6px;
-    drop-shadow-color: #0f172a0d;
+    drop-shadow-color: Theme.shadow-sm;
     drop-shadow-offset-y: 1px;
 
     body := VerticalLayout {
@@ -162,7 +165,7 @@ export component Field inherits VerticalLayout {
     if root.hint != "": Text {
         text: root.hint;
         font-size: Theme.font-xs;
-        color: Theme.text-subtle;
+        color: Theme.text-muted;
         wrap: word-wrap;
     }
 }
@@ -212,6 +215,8 @@ export component StatusPill inherits Rectangle {
     width: t.preferred-width + 18px;
     border-radius: 11px;
     background: Theme.status-bg(root.status);
+    border-width: 1px;
+    border-color: Theme.status-bg(root.status) == Theme.neutral-soft ? Theme.border : Theme.accent-border;
     t := Text {
         text: root.label;
         font-size: Theme.font-xs;
@@ -228,10 +233,12 @@ export component Avatar inherits Rectangle {
     width: size;
     height: size;
     border-radius: size / 2;
-    background: Theme.primary-soft;
+    background: Theme.badge;
+    border-width: 1px;
+    border-color: Theme.accent-border;
     Text {
         text: root.initials;
-        color: Theme.primary;
+        color: Theme.on-badge;
         font-weight: 700;
         font-size: root.size * 0.38;
     }
@@ -245,10 +252,10 @@ export component KpiCard inherits Rectangle {
     in property <image> icon;
 
     property <color> accent: {
-        if tone == "good" { return Theme.success; }
-        if tone == "warn" { return Theme.warning; }
-        if tone == "bad" { return Theme.danger; }
-        return Theme.primary;
+        if tone == "good" { return Theme.success-fg; }
+        if tone == "warn" { return Theme.warning-fg; }
+        if tone == "bad" { return Theme.danger-fg; }
+        return Theme.link;
     };
     property <color> accent-soft: {
         if tone == "good" { return Theme.success-soft; }
@@ -299,7 +306,7 @@ export component KpiCard inherits Rectangle {
             Text {
                 text: root.hint;
                 font-size: Theme.font-xs;
-                color: root.tone == "neutral" ? Theme.text-subtle : root.accent;
+                color: root.tone == "neutral" ? Theme.text-muted : root.accent;
                 overflow: elide;
             }
         }
@@ -352,7 +359,7 @@ export component EmptyState inherits VerticalLayout {
             background: Theme.primary-soft;
             Icon {
                 source: root.icon;
-                colorize: Theme.primary;
+                colorize: Theme.link;
                 size: 28px;
             }
         }
@@ -387,8 +394,9 @@ export component SearchBox inherits Rectangle {
     horizontal-stretch: 1;
     border-radius: Theme.radius-sm;
     background: Theme.surface;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.primary : Theme.border-strong;
+    // Visible focus ring (2px primary), per the accessibility rules.
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.primary : Theme.border;
 
     HorizontalLayout {
         padding-left: 12px;
@@ -432,9 +440,11 @@ export component Chip inherits Rectangle {
     height: 32px;
     width: t.preferred-width + 26px;
     border-radius: 16px;
-    background: active ? Theme.primary : (ta.has-hover ? Theme.primary-soft : Theme.surface);
-    border-width: active ? 0px : 1px;
-    border-color: Theme.border-strong;
+    background: active
+        ? (ta.has-hover ? Theme.primary-hover : Theme.primary)
+        : (ta.has-hover ? Theme.surface-alt : Theme.surface);
+    border-width: 1px;
+    border-color: active ? Theme.accent-border : Theme.border;
     animate background { duration: 120ms; }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -445,6 +455,55 @@ export component Chip inherits Rectangle {
         color: root.active ? Theme.on-primary : Theme.text;
         font-size: Theme.font-sm;
         font-weight: 600;
+    }
+}
+
+// On/off switch in the palette colours (std-widgets Switch uses the OS accent).
+export component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> label;
+    callback toggled();
+
+    width: 48px;
+    height: 28px;
+    border-radius: 14px;
+    background: !enabled ? Theme.border
+        : checked ? (ta.has-hover ? Theme.primary-hover : Theme.primary)
+        : (ta.has-hover ? Theme.border : Theme.neutral-soft);
+    border-width: 1px;
+    border-color: checked && enabled ? Theme.accent-border : Theme.border;
+    animate background { duration: 120ms; }
+
+    accessible-role: switch;
+    accessible-label: root.label;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.flip(); }
+
+    function flip() {
+        if root.enabled {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.flip(); }
+    }
+    Rectangle {
+        width: 22px;
+        height: 22px;
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        y: (root.height - self.height) / 2;
+        border-radius: 11px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 2px;
+        drop-shadow-color: Theme.shadow-sm;
+        animate x { duration: 120ms; easing: ease-out; }
     }
 }
 
@@ -471,7 +530,7 @@ export component Modal inherits Rectangle {
     in property <length> card-width: 520px;
     callback close();
 
-    background: #0f172a73;
+    background: Theme.scrim;
 
     // Swallow clicks so nothing behind the dialog reacts.
     TouchArea { }
@@ -489,8 +548,10 @@ export component Modal inherits Rectangle {
         y: (root.height - self.height) / 2;
         background: Theme.surface;
         border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border;
         drop-shadow-blur: 30px;
-        drop-shadow-color: #0f172a40;
+        drop-shadow-color: Theme.shadow-lg;
         drop-shadow-offset-y: 8px;
         clip: true;
 
@@ -538,7 +599,7 @@ export component ErrorBanner inherits Rectangle {
     background: Theme.danger-soft;
     border-radius: Theme.radius-sm;
     border-width: 1px;
-    border-color: #fecaca;
+    border-color: Theme.danger;
     HorizontalLayout {
         padding: 10px;
         padding-left: 12px;
@@ -547,13 +608,13 @@ export component ErrorBanner inherits Rectangle {
             alignment: start;
             Icon {
                 source: Icons.alert;
-                colorize: Theme.danger;
+                colorize: Theme.danger-fg;
                 size: 16px;
             }
         }
         t := Text {
             text: root.text;
-            color: Theme.danger;
+            color: Theme.text;
             font-size: Theme.font-sm;
             wrap: word-wrap;
             vertical-alignment: center;
@@ -566,6 +627,8 @@ export component InfoBanner inherits Rectangle {
     in property <string> tone: "info";   // info | warn
     background: tone == "warn" ? Theme.warning-soft : Theme.primary-soft;
     border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: tone == "warn" ? Theme.warning : Theme.primary;
     HorizontalLayout {
         padding: 12px;
         spacing: 10px;
@@ -573,13 +636,13 @@ export component InfoBanner inherits Rectangle {
             alignment: start;
             Icon {
                 source: root.tone == "warn" ? Icons.alert : Icons.info;
-                colorize: root.tone == "warn" ? Theme.warning : Theme.primary;
+                colorize: root.tone == "warn" ? Theme.warning-fg : Theme.link;
                 size: 16px;
             }
         }
         Text {
             text: root.text;
-            color: root.tone == "warn" ? Theme.warning : Theme.primary-pressed;
+            color: Theme.text;
             font-size: Theme.font-sm;
             wrap: word-wrap;
             horizontal-stretch: 1;

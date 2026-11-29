@@ -9,11 +9,11 @@ use printpdf::{
 };
 
 use crate::error::{CoreError, Result};
-use crate::invoices::InvoiceSnapshot;
-use crate::logo;
+use crate::invoice_service::InvoiceSnapshot;
+use crate::logo_service;
 use crate::money::{format_money, format_percent, format_quantity};
-use crate::orders::OrderStatus;
-use crate::templates::parse_hex_color;
+use crate::order_service::OrderStatus;
+use crate::template_service::parse_hex_color;
 
 const PAGE_W: f32 = 210.0;
 const PAGE_H: f32 = 297.0;
@@ -110,7 +110,7 @@ pub fn render_invoice(inv: &InvoiceSnapshot) -> Result<Vec<u8>> {
 
     // Logo (top left), then the business block below it
     let mut y = PAGE_H - 22.0;
-    if let Some(logo) = logo::decode(&t.business.logo) {
+    if let Some(logo) = logo_service::decode(&t.business.logo) {
         let (w_mm, h_mm) = logo_size(logo.width, logo.height);
         let bottom = PAGE_H - 12.0 - h_mm;
         let (width, height) = (logo.width as usize, logo.height as usize);

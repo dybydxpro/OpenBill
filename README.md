@@ -11,6 +11,13 @@ device.
   somewhere safe. The key resets a forgotten PIN and is replaced with a new
   one each time it is used. The PIN and key are stored only as Argon2id
   hashes. Repeated wrong attempts trigger an escalating lockout.
+- **Biometric unlock (Android).** After the PIN is set up, the app offers to
+  unlock with fingerprint or face. The sign-in screen then opens the system
+  prompt, and the PIN always works as well. It can be turned on or off in
+  Settings.
+- **Light, dark or system appearance.** Chosen in Settings (default: follow
+  the device). All colours come from one palette file
+  ([ui/ui/palette.slint](ui/ui/palette.slint)).
 - **XML invoice templates.** Business details, currency, tax, invoice prefix,
   accent colour and footer text. You can edit a template in a form or as raw
   XML, export it to a `.xml` file, and import it back.
@@ -57,6 +64,9 @@ OPENBILLING_DATA_DIR=./demo-data cargo run -p open-billing
 
 `cargo run -p app-core --example sample_invoice -- out.pdf` renders a sample
 invoice PDF.
+
+For Android builds, install the Android SDK and NDK and set `ANDROID_HOME` and
+`ANDROID_NDK_ROOT`; the steps are in [mobile/README.md](mobile/README.md#android).
 
 Data location (override with `OPENBILLING_DATA_DIR`):
 

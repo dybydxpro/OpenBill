@@ -1,11 +1,11 @@
 //! Core data -> Slint structs.
 
-use app_core::customers::Customer;
+use app_core::customer_service::Customer;
 use app_core::db::today_string;
-use app_core::invoices::{InvoiceSummary, InvoiceVersion};
+use app_core::invoice_service::{InvoiceSummary, InvoiceVersion};
 use app_core::money::format_money;
-use app_core::orders::OrderSummary;
-use app_core::templates::{TemplateRecord, parse_hex_color};
+use app_core::order_service::OrderSummary;
+use app_core::template_service::{TemplateRecord, parse_hex_color};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::{CustomerRow, InvoiceRow, OrderRow, TemplateRow, VersionRow};
@@ -138,7 +138,7 @@ mod tests {
 
 /// A stored template logo as a Slint image; `None` if there is none.
 pub fn logo_image(stored: &str) -> Option<slint::Image> {
-    let px = app_core::logo::decode(stored)?;
+    let px = app_core::logo_service::decode(stored)?;
     let buffer = slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(
         &px.rgb, px.width, px.height,
     );

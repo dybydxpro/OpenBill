@@ -74,7 +74,9 @@ component SideNavItem inherits Rectangle {
 
     height: 42px;
     border-radius: 8px;
-    background: active ? Theme.primary : (ta.has-hover ? Theme.nav-active : transparent);
+    background: active ? (ta.has-hover ? Theme.primary-hover : Theme.primary) : (ta.has-hover ? Theme.nav-hover : transparent);
+    border-width: active ? 1px : 0px;
+    border-color: Theme.accent-border;
     animate background { duration: 120ms; }
     accessible-role: tab;
     accessible-label: entry.label;
@@ -91,13 +93,13 @@ component SideNavItem inherits Rectangle {
             alignment: center;
             Icon {
                 source: root.entry.icon;
-                colorize: root.active ? white : Theme.nav-text;
+                colorize: root.active ? Theme.on-primary : Theme.nav-text;
                 size: 19px;
             }
         }
         Text {
             text: root.entry.label;
-            color: root.active ? white : Theme.nav-text;
+            color: root.active ? Theme.on-primary : Theme.nav-text;
             font-size: Theme.font-md;
             font-weight: root.active ? 700 : 500;
             vertical-alignment: center;
@@ -108,6 +110,7 @@ component SideNavItem inherits Rectangle {
 component Sidebar inherits Rectangle {
     width: 236px;
     background: Theme.nav-bg;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
 
     VerticalLayout {
         padding: 14px;
@@ -121,10 +124,12 @@ component Sidebar inherits Rectangle {
                 width: 36px;
                 height: 36px;
                 border-radius: 16px;
-                background: @linear-gradient(135deg, #525252 0%, #171717 100%);
+                background: Theme.primary;
+                border-width: 1px;
+                border-color: Theme.accent-border;
                 Icon {
                     source: Icons.invoice;
-                    colorize: white;
+                    colorize: Theme.on-primary;
                     size: 20px;
                 }
             }
@@ -133,7 +138,7 @@ component Sidebar inherits Rectangle {
                 spacing: 1px;
                 Text {
                     text: "OpenBilling";
-                    color: white;
+                    color: Theme.nav-title;
                     font-size: Theme.font-lg;
                     font-weight: 700;
                 }
@@ -153,7 +158,7 @@ component Sidebar inherits Rectangle {
         lock := Rectangle {
             height: 42px;
             border-radius: 8px;
-            background: lock-ta.has-hover ? Theme.nav-active : transparent;
+            background: lock-ta.has-hover ? Theme.nav-hover : transparent;
             lock-ta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { Api.lock(); }
@@ -183,6 +188,7 @@ component Sidebar inherits Rectangle {
 component TopBar inherits Rectangle {
     height: 56px;
     background: Theme.nav-bg;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 8px;
@@ -194,16 +200,18 @@ component TopBar inherits Rectangle {
                 height: 30px;
                 border-radius: 8px;
                 background: Theme.primary;
+                border-width: 1px;
+                border-color: Theme.accent-border;
                 Icon {
                     source: Icons.invoice;
-                    colorize: white;
+                    colorize: Theme.on-primary;
                     size: 17px;
                 }
             }
         }
         Text {
             text: AppState.business-name;
-            color: white;
+            color: Theme.nav-title;
             font-size: Theme.font-lg;
             font-weight: 700;
             vertical-alignment: center;
@@ -216,7 +224,7 @@ component TopBar inherits Rectangle {
                 width: 40px;
                 height: 40px;
                 border-radius: 8px;
-                background: top-lock.has-hover ? Theme.nav-active : transparent;
+                background: top-lock.has-hover ? Theme.nav-hover : transparent;
                 top-lock := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { Api.lock(); }
@@ -259,7 +267,7 @@ component BottomTab inherits Rectangle {
                 animate background { duration: 150ms; }
                 Icon {
                     source: root.icon;
-                    colorize: root.active ? Theme.primary : Theme.text-subtle;
+                    colorize: root.active ? Theme.link : Theme.text-subtle;
                     size: 20px;
                 }
             }
@@ -268,7 +276,7 @@ component BottomTab inherits Rectangle {
             text: root.label;
             font-size: 11px;
             font-weight: root.active ? 700 : 500;
-            color: root.active ? Theme.primary : Theme.text-muted;
+            color: root.active ? Theme.link : Theme.text-muted;
             horizontal-alignment: center;
             overflow: elide;
         }
@@ -327,7 +335,7 @@ component MoreRow inherits Rectangle {
                 background: root.danger ? Theme.danger-soft : Theme.primary-soft;
                 Icon {
                     source: root.icon;
-                    colorize: root.danger ? Theme.danger : Theme.primary;
+                    colorize: root.danger ? Theme.danger-fg : Theme.link;
                     size: 19px;
                 }
             }
@@ -336,7 +344,7 @@ component MoreRow inherits Rectangle {
             text: root.label;
             font-size: Theme.font-lg;
             font-weight: 600;
-            color: root.danger ? Theme.danger : Theme.text;
+            color: root.danger ? Theme.danger-fg : Theme.text;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
@@ -353,7 +361,7 @@ component MoreRow inherits Rectangle {
 
 // Bottom sheet opened by the "More" tab.
 component MoreSheet inherits Rectangle {
-    background: #0f172a59;
+    background: Theme.scrim;
     TouchArea {
         clicked => { AppState.more-open = false; }
     }
@@ -362,8 +370,10 @@ component MoreSheet inherits Rectangle {
         height: body.preferred-height;
         background: Theme.surface;
         border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border;
         drop-shadow-blur: 24px;
-        drop-shadow-color: #0f172a33;
+        drop-shadow-color: Theme.shadow;
         // Swallow taps on the sheet itself.
         TouchArea { }
         body := VerticalLayout {
@@ -377,7 +387,7 @@ component MoreSheet inherits Rectangle {
                     width: 40px;
                     height: 4px;
                     border-radius: 2px;
-                    background: Theme.border-strong;
+                    background: Theme.border;
                 }
             }
             for entry in Nav.more: MoreRow {
@@ -412,9 +422,11 @@ component Toast inherits Rectangle {
     width: min(root.max-width-avail, max(280px, t.preferred-width + 90px));
     height: max(48px, t.preferred-height + 26px);
     border-radius: Theme.radius;
-    background: Theme.text;
+    background: Theme.surface;
+    border-width: 1px;
+    border-color: Theme.border;
     drop-shadow-blur: 18px;
-    drop-shadow-color: #0f172a40;
+    drop-shadow-color: Theme.shadow;
     drop-shadow-offset-y: 4px;
 
     HorizontalLayout {
@@ -428,16 +440,18 @@ component Toast inherits Rectangle {
                 height: 22px;
                 border-radius: 11px;
                 background: root.tone;
+                border-width: 1px;
+                border-color: Theme.accent-border;
                 Icon {
                     source: AppState.toast-kind == "error" ? Icons.alert : (AppState.toast-kind == "success" ? Icons.check : Icons.info);
-                    colorize: white;
+                    colorize: Theme.text-on(root.tone);
                     size: 13px;
                 }
             }
         }
         t := Text {
             text: AppState.toast-text;
-            color: white;
+            color: Theme.text;
             font-size: Theme.font-md;
             wrap: word-wrap;
             vertical-alignment: center;
@@ -449,14 +463,14 @@ component Toast inherits Rectangle {
                 width: 32px;
                 height: 32px;
                 border-radius: 6px;
-                background: close-ta.has-hover ? #ffffff1f : transparent;
+                background: close-ta.has-hover ? Theme.surface-alt : transparent;
                 close-ta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { Api.dismiss-toast(); }
                 }
                 Icon {
                     source: Icons.close;
-                    colorize: #cbd5e1;
+                    colorize: Theme.text-muted;
                     size: 15px;
                 }
             }
@@ -501,7 +515,7 @@ component FilePickerDialog inherits Modal {
         }
         Text {
             text: AppState.export-folder;
-            color: Theme.text-subtle;
+            color: Theme.text-muted;
             font-size: Theme.font-xs;
             wrap: char-wrap;
         }
@@ -533,7 +547,7 @@ component FilePickerDialog inherits Modal {
                             background: Theme.primary-soft;
                             Icon {
                                 source: Icons.invoice;
-                                colorize: Theme.primary;
+                                colorize: Theme.link;
                                 size: 18px;
                             }
                         }
@@ -603,8 +617,19 @@ export component MainWindow inherits Window {
         clip.text = "";
     }
 
+    // Light / dark / system appearance. Passing the choice to the std-widgets
+    // Palette restyles the built-in widgets (text fields, combo boxes, check
+    // boxes); Theme.dark reads it back to pick our own colours.
+    property <string> theme-mode: Theme.mode;
+    function apply-theme() {
+        Palette.color-scheme = Theme.mode == "dark" ? ColorScheme.dark
+            : Theme.mode == "light" ? ColorScheme.light
+            : ColorScheme.unknown; // unknown = follow the OS
+    }
+    changed theme-mode => { self.apply-theme(); }
+
     init => {
-        Palette.color-scheme = ColorScheme.light;
+        self.apply-theme();
         Theme.compact = self.width < 880px;
     }
     changed width => { Theme.compact = self.width < 880px; }
@@ -621,7 +646,7 @@ export component MainWindow inherits Window {
     Rectangle {
         y: 0;
         height: root.inset-top;
-        background: Theme.nav-bg;
+        background: Theme.status-bar;
     }
 
     // Root key handler. Its capture phase sees every key before the focused

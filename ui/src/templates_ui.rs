@@ -1,7 +1,7 @@
 //! Invoice templates: list, form/XML editor, import and export.
 
 use app_core::money::{format_percent, parse_percent};
-use app_core::templates::{self, Business, Footer, InvoiceTemplate, TemplateSettings};
+use app_core::template_service::{self, Business, Footer, InvoiceTemplate, TemplateSettings};
 use app_core::{CoreError, Result};
 use slint::{ComponentHandle, SharedString};
 use std::rc::Rc;
@@ -26,14 +26,14 @@ pub fn init(ctx: &Rc<Ctx>) {
     });
     let c = ctx.clone();
     api.on_edit_template(
-        move |id| match c.with_conn(|conn| templates::get(conn, id as i64)) {
+        move |id| match c.with_conn(|conn| template_service::get(conn, id as i64)) {
             Ok(rec) => open_editor(&c, rec.id, &rec.template),
             Err(e) => c.fail(&e),
         },
     );
     let c = ctx.clone();
     api.on_duplicate_template(move |id| {
-        match c.with_conn(|conn| templates::duplicate(conn, id as i64)) {
+        match c.with_conn(|conn| template_service::duplicate(conn, id as i64)) {
             Ok(_) => {
                 c.success("Template duplicated");
                 refresh(&c);
@@ -43,7 +43,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     });
     let c = ctx.clone();
     api.on_default_template(move |id| {
-        match c.with_conn(|conn| templates::set_default(conn, id as i64)) {
+        match c.with_conn(|conn| template_service::set_default(conn, id as i64)) {
             Ok(()) => {
                 c.success("Default template updated");
                 nav::refresh_business_name(&c);
@@ -59,7 +59,7 @@ pub fn init(ctx: &Rc<Ctx>) {
             "Orders that use it will switch to the default template. Invoices already generated keep their original look.",
             "Delete",
             true,
-            move |c| match c.with_conn(|conn| templates::delete(conn, id as i64)) {
+            move |c| match c.with_conn(|conn| template_service::delete(conn, id as i64)) {
                 Ok(()) => {
                     c.success("Template deleted");
                     refresh(c);
@@ -72,7 +72,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     api.on_import_template(move || import(&c));
     let c = ctx.clone();
     api.on_export_template(
-        move |id| match c.with_conn(|conn| templates::get(conn, id as i64)) {
+        move |id| match c.with_conn(|conn| template_service::get(conn, id as i64)) {
             Ok(rec) => export(&c, &rec.template.name, &rec.xml),
             Err(e) => c.fail(&e),
         },
@@ -107,7 +107,7 @@ pub fn init(ctx: &Rc<Ctx>) {
 }
 
 pub fn refresh(ctx: &Rc<Ctx>) {
-    match ctx.with_conn(templates::list) {
+    match ctx.with_conn(template_service::list) {
         Ok(list) => ctx
             .ui()
             .global::<TemplatesState>()
@@ -151,7 +151,7 @@ fn template_from_form(f: &TemplateForm, logo: &str) -> Result<InvoiceTemplate> {
         })?
     };
     let t = InvoiceTemplate {
-        version: templates::FORMAT_VERSION,
+        version: template_service::FORMAT_VERSION,
         name: f.get_name().trim().to_string(),
         business: Business {
             name: f.get_business_name().trim().to_string(),
@@ -229,7 +229,7 @@ fn pick_logo(ctx: &Rc<Ctx>) {
         |ctx, path| {
             let result = std::fs::read(&path)
                 .map_err(CoreError::from)
-                .and_then(|bytes| app_core::logo::from_file_bytes(&bytes));
+                .and_then(|bytes| app_core::logo_service::from_file_bytes(&bytes));
             match result {
                 Ok(stored) => {
                     show_logo(&ctx.ui().global::<TemplateForm>(), &stored);
@@ -288,9 +288,9 @@ fn save(ctx: &Rc<Ctx>) {
     let result = current_xml(ctx).and_then(|(_, xml)| {
         ctx.with_conn(|c| {
             if id == 0 {
-                templates::create(c, &xml).map(|_| ())
+                template_service::create(c, &xml).map(|_| ())
             } else {
-                templates::update(c, id, &xml)
+                template_service::update(c, id, &xml)
             }
         })
     });
@@ -329,7 +329,7 @@ fn import(ctx: &Rc<Ctx>) {
             Ok(x) => x,
             Err(e) => return ctx.toast("error", format!("Couldn't read the file: {e}")),
         };
-        match ctx.with_conn(|c| templates::create(c, &xml)) {
+        match ctx.with_conn(|c| template_service::create(c, &xml)) {
             Ok(_) => {
                 ctx.success(format!("Imported {}", files::display_name(&path)));
                 refresh(ctx);

@@ -1,4 +1,4 @@
-use app_core::customers::{self, CustomerInput};
+use app_core::customer_service::{self, CustomerInput};
 use slint::{ComponentHandle, SharedString};
 use std::rc::Rc;
 
@@ -24,7 +24,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     api.on_delete_customer(move |id| delete(&c, id as i64));
     let c = ctx.clone();
     api.on_customer_orders(move |id| {
-        if let Ok(cust) = c.with_conn(|conn| customers::get(conn, id as i64)) {
+        if let Ok(cust) = c.with_conn(|conn| customer_service::get(conn, id as i64)) {
             orders_ui::show_for_customer(&c, &cust.name);
         }
     });
@@ -34,7 +34,7 @@ pub fn refresh(ctx: &Rc<Ctx>) {
     let ui_ = ctx.ui();
     let s = ui_.global::<CustomersState>();
     let search = s.get_search().to_string();
-    match ctx.with_conn(|c| customers::list(c, &search)) {
+    match ctx.with_conn(|c| customer_service::list(c, &search)) {
         Ok(list) => {
             let sym = ctx.symbol();
             s.set_rows(model(list.iter().map(|c| customer_row(c, &sym)).collect()));
@@ -47,7 +47,7 @@ fn open_dialog(ctx: &Rc<Ctx>, id: Option<i64>, from_order: bool) {
     let ui_ = ctx.ui();
     let s = ui_.global::<CustomersState>();
     let existing = match id {
-        Some(id) => match ctx.with_conn(|c| customers::get(c, id)) {
+        Some(id) => match ctx.with_conn(|c| customer_service::get(c, id)) {
             Ok(c) => Some(c),
             Err(e) => return ctx.fail(&e),
         },
@@ -99,9 +99,9 @@ fn save(ctx: &Rc<Ctx>) {
     let edit_id = s.get_edit_id() as i64;
     let result = ctx.with_conn(|c| {
         if edit_id == 0 {
-            customers::create(c, &input)
+            customer_service::create(c, &input)
         } else {
-            customers::update(c, edit_id, &input).map(|_| edit_id)
+            customer_service::update(c, edit_id, &input).map(|_| edit_id)
         }
     });
     match result {
@@ -124,7 +124,7 @@ fn save(ctx: &Rc<Ctx>) {
 
 fn delete(ctx: &Rc<Ctx>, id: i64) {
     let name = ctx
-        .with_conn(|c| customers::get(c, id))
+        .with_conn(|c| customer_service::get(c, id))
         .map(|c| c.name)
         .unwrap_or_default();
     ctx.confirm(
@@ -132,7 +132,7 @@ fn delete(ctx: &Rc<Ctx>, id: i64) {
         "The customer will be removed permanently. Customers with orders can't be deleted.",
         "Delete",
         true,
-        move |c| match c.with_conn(|conn| customers::delete(conn, id)) {
+        move |c| match c.with_conn(|conn| customer_service::delete(conn, id)) {
             Ok(()) => {
                 c.success("Customer deleted");
                 refresh(c);

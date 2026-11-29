@@ -8,11 +8,11 @@
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
-use crate::customers;
+use crate::customer_service;
 use crate::db::{now_string, today_string};
 use crate::error::{CoreError, Result, invalid};
-use crate::orders::{self, OrderItem, OrderStatus, Totals, next_number};
-use crate::templates::{self, InvoiceTemplate};
+use crate::order_service::{self, OrderItem, OrderStatus, Totals, next_number};
+use crate::template_service::{self, InvoiceTemplate};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CustomerSnapshot {
@@ -101,20 +101,20 @@ pub struct Generated {
 /// A draft order is confirmed in the process. Fails if nothing changed since
 /// the latest version, so the history only contains meaningful revisions.
 pub fn generate(conn: &Connection, order_id: i64, note: &str) -> Result<Generated> {
-    let order = orders::get(conn, order_id)?;
+    let order = order_service::get(conn, order_id)?;
     if order.status == OrderStatus::Cancelled {
         return invalid("Cancelled orders can't be invoiced.");
     }
-    let customer = customers::get(conn, order.customer_id)?;
+    let customer = customer_service::get(conn, order.customer_id)?;
     let template = match order.template_id {
-        Some(id) => templates::get(conn, id)?,
-        None => templates::get_default(conn)?,
+        Some(id) => template_service::get(conn, id)?,
+        None => template_service::get_default(conn)?,
     }
     .template;
 
     let tx = conn.unchecked_transaction()?;
     let status = if order.status == OrderStatus::Draft {
-        orders::set_status(&tx, order_id, OrderStatus::Confirmed)?;
+        order_service::set_status(&tx, order_id, OrderStatus::Confirmed)?;
         OrderStatus::Confirmed
     } else {
         order.status

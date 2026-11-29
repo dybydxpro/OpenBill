@@ -1,16 +1,17 @@
 import { Theme, Icons } from "../theme.slint";
+import { PaperColors } from "../palette.slint";
 import { Api, InvoiceDoc } from "../globals.slint";
 import { Btn } from "../components/widgets.slint";
 
 // The invoice as it will look on paper. Colours are fixed (not themed) because
 // the printed page is always white.
 component Ink inherits Text {
-    color: #0f172a;
+    color: PaperColors.ink;
     font-size: 11px;
 }
 
 component Muted inherits Text {
-    color: #64748b;
+    color: PaperColors.muted;
     font-size: 10px;
     wrap: word-wrap;
 }
@@ -22,10 +23,10 @@ component PaperHeading inherits Text {
 }
 
 component Paper inherits Rectangle {
-    background: white;
+    background: PaperColors.paper;
     border-radius: 4px;
     drop-shadow-blur: 14px;
-    drop-shadow-color: #0f172a33;
+    drop-shadow-color: PaperColors.shadow;
     clip: true;
     height: sheet.preferred-height;
 
@@ -62,7 +63,7 @@ component Paper inherits Rectangle {
                     }
                     if InvoiceDoc.paid: Text {
                         text: "PAID";
-                        color: #047857;
+                        color: PaperColors.paid;
                         font-size: 13px;
                         font-weight: 700;
                         horizontal-alignment: right;
@@ -116,7 +117,7 @@ component Paper inherits Rectangle {
                         Ink { text: item.quantity; width: 34px; horizontal-alignment: right; }
                         Ink { text: item.amount; width: 76px; horizontal-alignment: right; }
                     }
-                    Rectangle { y: parent.height - 1px; height: 1px; background: #e2e8f0; }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: PaperColors.line; }
                 }
             }
 
@@ -156,7 +157,7 @@ component Paper inherits Rectangle {
 }
 
 export component InvoicePreviewScreen inherits Rectangle {
-    background: #475569;
+    background: Theme.bg;
     // Swallow touches so nothing underneath reacts.
     TouchArea { }
 

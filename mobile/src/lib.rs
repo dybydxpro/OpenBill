@@ -9,17 +9,19 @@
 //! | Android  | app-private internal storage            | `Android/data/com.openbilling.app/files/OpenBilling` |
 //! | iOS      | `Library/Application Support/OpenBilling` | `Documents/OpenBilling` (Files app → On My iPhone → OpenBilling) |
 
-use app_ui::{FileAccess, Platform, PublicDownloads};
+use app_ui::{Biometrics, FileAccess, Platform, PublicDownloads};
 use std::path::PathBuf;
 
 /// Opens the database in `data_dir` and runs the app until it exits.
 /// `export_dir` is where invoices, reports and backups are written, and where
 /// files to import or restore are picked from.
+/// `biometrics` enables fingerprint / face unlock (Android).
 pub fn run(
     data_dir: PathBuf,
     export_dir: PathBuf,
     window_size: Option<(f32, f32)>,
     public_downloads: Option<PublicDownloads>,
+    biometrics: Option<Biometrics>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let platform = Platform {
         data_dir,
@@ -27,6 +29,7 @@ pub fn run(
         mobile: true,
         window_size,
         public_downloads,
+        biometrics,
     };
     let app = app_core::App::open(&platform.data_dir)?;
     app_ui::run(platform, app)?;

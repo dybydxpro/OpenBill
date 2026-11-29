@@ -1,6 +1,6 @@
 use app_core::money::format_money;
-use app_core::orders::OrderFilter;
-use app_core::{customers, reports};
+use app_core::order_service::OrderFilter;
+use app_core::{customer_service, report_service};
 use chrono::{Datelike, Local, NaiveDate};
 use slint::{ComponentHandle, SharedString};
 use std::rc::Rc;
@@ -32,7 +32,7 @@ pub fn open(ctx: &Rc<Ctx>) {
     let ui_ = ctx.ui();
     let s = ui_.global::<ReportsState>();
     let list = ctx
-        .with_conn(|c| customers::list(c, ""))
+        .with_conn(|c| customer_service::list(c, ""))
         .unwrap_or_default();
     let selected = s.get_customer_index();
     let selected_id = (selected > 0)
@@ -114,7 +114,7 @@ fn run(ctx: &Rc<Ctx>) {
     let ui_ = ctx.ui();
     let s = ui_.global::<ReportsState>();
     let filter = current_filter(ctx);
-    let report = match ctx.with_conn(|c| reports::run(c, &filter)) {
+    let report = match ctx.with_conn(|c| report_service::run(c, &filter)) {
         Ok(r) => r,
         Err(e) => {
             s.set_error(e.to_string().into());
@@ -238,13 +238,13 @@ fn run(ctx: &Rc<Ctx>) {
 
 fn export(ctx: &Rc<Ctx>) {
     let filter = current_filter(ctx);
-    let report = match ctx.with_conn(|c| reports::run(c, &filter)) {
+    let report = match ctx.with_conn(|c| report_service::run(c, &filter)) {
         Ok(r) => r,
         Err(e) => return ctx.fail(&e),
     };
     let name = format!("OpenBilling-report-{}.csv", Local::now().format("%Y-%m-%d"));
     // BOM so spreadsheet apps detect UTF-8.
-    let csv = format!("\u{feff}{}", reports::to_csv(&report));
+    let csv = format!("\u{feff}{}", report_service::to_csv(&report));
     files::save(
         ctx,
         "Export report",

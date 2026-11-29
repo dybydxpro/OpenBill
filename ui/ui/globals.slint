@@ -124,9 +124,13 @@ export global AppState {
 }
 
 export global AuthState {
-    // setup-pin | setup-confirm | setup-key | login | reset-key | reset-pin
-    // | reset-confirm | reset-done
+    // setup-pin | setup-confirm | setup-key | setup-biometric | login
+    // | reset-key | reset-pin | reset-confirm | reset-done
     in-out property <string> mode: "login";
+    // Sign-in screen offers fingerprint / face unlock.
+    in-out property <bool> biometric-ready: false;
+    // A system biometric prompt is open.
+    in-out property <bool> biometric-busy: false;
     in-out property <int> pin-len: 0;
     in-out property <[string]> pin-digits: ["", "", "", "", "", ""];
     in-out property <bool> show-pin: false;
@@ -282,6 +286,11 @@ export global SettingsState {
     in-out property <string> key-pin;
     in-out property <string> key-error;
     in-out property <string> new-key;
+    // Biometric unlock: the platform supports it / it is set up on the
+    // device right now / the user turned it on.
+    in-out property <bool> biometric-supported: false;
+    in-out property <bool> biometric-available: false;
+    in-out property <bool> biometric-enabled: false;
 }
 
 export global Api {
@@ -302,6 +311,14 @@ export global Api {
     callback auth-continue();           // primary button in the current mode
     callback auth-forgot();
     callback auth-back();
+    // Biometric unlock (phones). The OS shows the prompt; Rust reports back
+    // through biometric-result(purpose, code, message), code 0 = success,
+    // 1 = cancelled, 2 = error.
+    callback biometric-unlock();        // sign-in screen button
+    callback biometric-enable();        // "Turn on" after PIN setup
+    callback biometric-skip();          // "Not now" after PIN setup
+    callback set-biometric(bool);       // Settings switch
+    callback biometric-result(string, int, string);
 
     // Dashboard
     callback refresh-dashboard();
@@ -366,6 +383,8 @@ export global Api {
     callback change-pin();
     callback regenerate-key();
     callback open-data-dir();
+    // Appearance: "system", "light" or "dark". Saves the choice and applies it.
+    callback set-theme(string);
 }
 
 // In-app file chooser used on mobile, where there are no native dialogs.

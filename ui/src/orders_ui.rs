@@ -5,8 +5,8 @@ use app_core::money::{
     format_amount, format_money, format_percent, format_quantity, parse_money, parse_percent,
     parse_quantity,
 };
-use app_core::orders::{self, OrderFilter, OrderInput, OrderItem, OrderStatus, compute_totals};
-use app_core::{customers, invoices, pdf, templates};
+use app_core::order_service::{self, OrderFilter, OrderInput, OrderItem, OrderStatus, compute_totals};
+use app_core::{customer_service, invoice_service, pdf_service, template_service};
 use chrono::{Duration as Days, Local};
 use slint::{ComponentHandle, Model, SharedString};
 use std::rc::Rc;
@@ -95,7 +95,7 @@ pub fn refresh_list(ctx: &Rc<Ctx>) {
         },
         ..Default::default()
     };
-    let mut list = match ctx.with_conn(|c| orders::list(c, &filter)) {
+    let mut list = match ctx.with_conn(|c| order_service::list(c, &filter)) {
         Ok(l) => l,
         Err(e) => return ctx.fail(&e),
     };
@@ -137,7 +137,7 @@ pub fn show_for_customer(ctx: &Rc<Ctx>, name: &str) {
 /// Refreshes the customer list in the order form, keeping or selecting `select_id`.
 pub fn load_customer_choices(ctx: &Ctx, select_id: Option<i64>) {
     let list = ctx
-        .with_conn(|c| customers::list(c, ""))
+        .with_conn(|c| customer_service::list(c, ""))
         .unwrap_or_default();
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
@@ -161,7 +161,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     let ui = ctx.ui();
     let form = ui.global::<OrderForm>();
 
-    let templates = ctx.with_conn(templates::list).unwrap_or_default();
+    let templates = ctx.with_conn(template_service::list).unwrap_or_default();
     *ctx.template_ids.borrow_mut() = templates.iter().map(|t| t.id).collect();
     form.set_templates(strings(templates.iter().map(|t| {
         if t.is_default {
@@ -172,7 +172,7 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     })));
 
     let order = match id {
-        Some(id) => match ctx.with_conn(|c| orders::get(c, id)) {
+        Some(id) => match ctx.with_conn(|c| order_service::get(c, id)) {
             Ok(o) => Some(o),
             Err(e) => return ctx.fail(&e),
         },
@@ -330,7 +330,7 @@ fn template_chosen(ctx: &Rc<Ctx>, index: i32) {
     else {
         return;
     };
-    let Ok(t) = ctx.with_conn(|c| templates::get(c, id)) else {
+    let Ok(t) = ctx.with_conn(|c| template_service::get(c, id)) else {
         return;
     };
     let ui_ = ctx.ui();
@@ -340,7 +340,7 @@ fn template_chosen(ctx: &Rc<Ctx>, index: i32) {
     form.set_tax_label(s.tax_label.as_str().into());
     if form.get_id() == 0 {
         form.set_tax_rate(format_percent(s.default_tax_rate).into());
-        if let Ok(date) = orders::parse_date(&form.get_order_date(), "Order date") {
+        if let Ok(date) = order_service::parse_date(&form.get_order_date(), "Order date") {
             let due = date + Days::days(s.payment_terms_days as i64);
             form.set_due_date(due.format("%Y-%m-%d").to_string().into());
         }
@@ -401,8 +401,8 @@ fn save(ctx: &Rc<Ctx>) {
     let id = ctx.draft.borrow().id;
     let result = build_input(ctx).and_then(|input| {
         ctx.with_conn(|c| match id {
-            Some(id) => orders::update(c, id, &input).map(|_| id),
-            None => orders::create(c, &input),
+            Some(id) => order_service::update(c, id, &input).map(|_| id),
+            None => order_service::create(c, &input),
         })
     });
     match result {
@@ -426,18 +426,18 @@ fn save(ctx: &Rc<Ctx>) {
 // ---------------------------------------------------------------------------
 
 pub fn open_view(ctx: &Rc<Ctx>, id: i64) {
-    let order = match ctx.with_conn(|c| orders::get(c, id)) {
+    let order = match ctx.with_conn(|c| order_service::get(c, id)) {
         Ok(o) => o,
         Err(e) => return ctx.fail(&e),
     };
     let template = ctx
         .with_conn(|c| match order.template_id {
-            Some(tid) => templates::get(c, tid),
-            None => templates::get_default(c),
+            Some(tid) => template_service::get(c, tid),
+            None => template_service::get_default(c),
         })
         .map(|t| t.template)
         .unwrap_or_default();
-    let customer = ctx.with_conn(|c| customers::get(c, order.customer_id)).ok();
+    let customer = ctx.with_conn(|c| customer_service::get(c, order.customer_id)).ok();
     let sym = template.settings.currency_symbol.clone();
     let money = |c: i64| format_money(c, &sym);
 
@@ -488,7 +488,7 @@ pub fn open_view(ctx: &Rc<Ctx>, id: i64) {
     let versions = order
         .invoice_id
         .map(|iid| {
-            ctx.with_conn(|c| invoices::versions(c, iid))
+            ctx.with_conn(|c| invoice_service::versions(c, iid))
                 .unwrap_or_default()
         })
         .unwrap_or_default();
@@ -500,7 +500,7 @@ fn set_status(ctx: &Rc<Ctx>, id: i64, status: &str) {
     let Some(status) = OrderStatus::parse(status) else {
         return;
     };
-    let apply = move |c: &Rc<Ctx>| match c.with_conn(|conn| orders::set_status(conn, id, status)) {
+    let apply = move |c: &Rc<Ctx>| match c.with_conn(|conn| order_service::set_status(conn, id, status)) {
         Ok(()) => {
             c.success(format!("Order marked as {}", status.label().to_lowercase()));
             open_view(c, id);
@@ -526,7 +526,7 @@ fn delete_order(ctx: &Rc<Ctx>, id: i64) {
         "This permanently removes the order and its items. This can't be undone.",
         "Delete",
         true,
-        move |c| match c.with_conn(|conn| orders::delete(conn, id)) {
+        move |c| match c.with_conn(|conn| order_service::delete(conn, id)) {
             Ok(()) => {
                 c.success("Order deleted");
                 nav::navigate(c, "orders");
@@ -541,7 +541,7 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
     let v = ui.global::<OrderView>();
     let order_id = v.get_id() as i64;
     let note = v.get_version_note().to_string();
-    match ctx.with_conn(|c| invoices::generate(c, order_id, &note)) {
+    match ctx.with_conn(|c| invoice_service::generate(c, order_id, &note)) {
         Ok(generated) => {
             v.set_generate_visible(false);
             open_view(ctx, order_id);
@@ -564,8 +564,8 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
     }
 }
 
-fn save_snapshot(ctx: &Ctx, snap: &invoices::InvoiceSnapshot) {
-    let bytes = match pdf::render_invoice(snap) {
+fn save_snapshot(ctx: &Ctx, snap: &invoice_service::InvoiceSnapshot) {
+    let bytes = match pdf_service::render_invoice(snap) {
         Ok(b) => b,
         Err(e) => return ctx.fail(&e),
     };
@@ -579,7 +579,7 @@ fn save_snapshot(ctx: &Ctx, snap: &invoices::InvoiceSnapshot) {
 }
 
 pub fn download_version(ctx: &Rc<Ctx>, version_id: i64) {
-    match ctx.with_conn(|c| invoices::load_version(c, version_id)) {
+    match ctx.with_conn(|c| invoice_service::load_version(c, version_id)) {
         Ok(snap) => save_snapshot(ctx, &snap),
         Err(e) => ctx.fail(&e),
     }
@@ -587,15 +587,15 @@ pub fn download_version(ctx: &Rc<Ctx>, version_id: i64) {
 
 pub fn open_version(ctx: &Rc<Ctx>, version_id: i64) {
     if ctx.platform.mobile {
-        match ctx.with_conn(|c| invoices::load_version(c, version_id)) {
+        match ctx.with_conn(|c| invoice_service::load_version(c, version_id)) {
             Ok(snap) => crate::preview::show(ctx, &snap, version_id),
             Err(e) => ctx.fail(&e),
         }
         return;
     }
     let result = ctx
-        .with_conn(|c| invoices::load_version(c, version_id))
-        .and_then(|snap| pdf::render_invoice(&snap).map(|b| (snap, b)));
+        .with_conn(|c| invoice_service::load_version(c, version_id))
+        .and_then(|snap| pdf_service::render_invoice(&snap).map(|b| (snap, b)));
     match result {
         Ok((snap, bytes)) => files::preview(ctx, &snap.file_name(), &bytes),
         Err(e) => ctx.fail(&e),

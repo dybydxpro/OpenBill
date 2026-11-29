@@ -1,5 +1,5 @@
 use app_core::money::format_money;
-use app_core::reports;
+use app_core::report_service;
 use chrono::{Local, Timelike};
 use slint::ComponentHandle;
 use std::rc::Rc;
@@ -29,7 +29,7 @@ fn plural(n: i64, one: &str, many: &str) -> String {
 }
 
 pub fn refresh(ctx: &Rc<Ctx>) {
-    let d = match ctx.with_conn(reports::dashboard) {
+    let d = match ctx.with_conn(report_service::dashboard) {
         Ok(d) => d,
         Err(e) => return ctx.fail(&e),
     };

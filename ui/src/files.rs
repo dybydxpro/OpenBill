@@ -26,6 +26,30 @@ pub struct Platform {
     pub window_size: Option<(f32, f32)>,
     /// Android: the shared Download folder (needs "All files access").
     pub public_downloads: Option<PublicDownloads>,
+    /// Phones: fingerprint / face unlock through the OS.
+    pub biometrics: Option<Biometrics>,
+}
+
+/// Outcome of a system biometric prompt.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum BiometricResult {
+    Success,
+    /// The user dismissed the prompt or chose "Use PIN".
+    Cancelled,
+    /// Too many attempts, hardware error, etc. The text comes from the OS.
+    Error(String),
+}
+
+/// Callback that receives the prompt's outcome. May run on any thread.
+pub type BiometricDone = Box<dyn FnOnce(BiometricResult) + Send>;
+
+/// The device's biometric unlock (Android BiometricPrompt).
+pub struct Biometrics {
+    /// True when biometrics are set up on the device and usable now.
+    pub available: fn() -> bool,
+    /// Shows the system prompt with `title`, `subtitle` and a cancel button
+    /// labelled `cancel`, then calls `done` once.
+    pub authenticate: fn(title: &str, subtitle: &str, cancel: &str, done: BiometricDone),
 }
 
 /// The shared Download folder on Android. Writing there needs the user to
@@ -79,6 +103,7 @@ impl Platform {
             mobile: false,
             window_size: None,
             public_downloads: None,
+            biometrics: None,
         }
     }
 
