@@ -41,7 +41,7 @@ device.
 | Crate      | Purpose |
 |------------|---------|
 | `core/`    | All business logic, with no UI code: `auth`, `templates`, `customers`, `orders`, `invoices`, `pdf`, `reports`, `backup`. Front-ends hold an `app_core::App` and call these modules. |
-| `ui/`      | The Slint UI (`ui/ui/`) and the Rust controllers that connect it to `core` (`ui/src/*_ui.rs`), shared by every platform. `files.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile. |
+| `ui/`      | The Slint UI (`ui/ui/`) and the Rust controllers that connect it to `core` (`ui/src/*_ui.rs`), shared by every platform. `files.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile (Android uses its system picker for logos and invoice PDFs). |
 | `desktop/` | Windows, macOS and Linux launcher (`cargo run -p open-billing`). |
 | `mobile/`  | Android and iOS entry points and packaging. See [mobile/README.md](mobile/README.md). |
 

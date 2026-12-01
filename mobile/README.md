@@ -8,22 +8,29 @@ points and the packaging files.
 |------|---------|
 | `src/lib.rs` | `android_main` (Android entry point) and `run()` shared by all platforms |
 | `launcher/` | Package `openbilling-mobile`: the iOS executable. On Windows, macOS or Linux it opens a phone-sized preview. Kept separate because cargo-apk can't package a binary |
-| `src/android.rs`, `src/android/biometric.rs` | Android storage access and the biometric prompt (JNI) |
-| `java/` | `BiometricBridge.java`, compiled to a `.dex` by `build.rs` and loaded at runtime |
+| `src/android.rs`, `src/android/*.rs` | Android storage access, the biometric prompt and the system file picker (JNI) |
+| `java/` | `BiometricBridge.java` and `FilePickerBridge.java`, compiled to a `.dex` by `build.rs` and loaded at runtime (`src/android/dex.rs`) |
 | `android/res` | Android launcher icons |
 | `ios/` | XcodeGen project, `Info.plist` and app icon for iOS |
 
 ## How mobile differs from desktop
 
-- **Files:** phones have no save/open dialogs that a Rust app can use without
-  Java or Swift glue code, so the app has its own.
-  - **Android:** invoices, CSV reports, template exports and backups are saved
-    to **Internal storage > Download**. Choosing a logo, importing a template
-    or restoring a backup opens an in-app browser of the whole internal
-    storage (it starts in Download, with shortcuts to Pictures, Camera,
-    Documents and the app folder). Both need "All files access": the first
-    time, the app opens that Android setting. Until it is allowed, files go
-    to and come from the app folder only.
+- **Files:**
+  - **Android, system dialogs:** choosing a logo opens Android's own file
+    picker (photos, Downloads, Drive and other apps), and saving an invoice
+    PDF opens the system "Save as" screen, where the user picks the folder
+    and can rename the file. Neither needs a storage permission.
+    `java/FilePickerBridge.java` starts them; the app is a NativeActivity
+    that ignores activity results, so the bridge adds a headless Fragment to
+    receive them. A picked file is copied to the app's cache before use.
+  - **Android, everything else:** CSV reports and template exports are saved
+    to **Internal storage > Download**, and backups go to a folder chosen in
+    the in-app browser. Importing a template or restoring a backup also uses
+    the in-app browser of the whole internal storage (it starts in Download,
+    with shortcuts to Pictures, Camera, Documents and the app folder). These
+    need "All files access": the first time, the app opens that Android
+    setting. Until it is allowed, files go to and come from the app folder
+    only.
   - **iOS:** everything goes through the OpenBilling folder below.
 
   | Platform | Database (private) | App folder (you can reach it) |
@@ -246,7 +253,10 @@ target and uses it as the app executable.
 
 ## Next steps
 
-- Share sheet and system file picker (Android Storage Access Framework,
-  `UIDocumentPickerViewController`) so files can go straight to email, Drive
-  or iCloud. This needs a small amount of Java or Swift glue.
+- Use the system picker on Android for the remaining files too (reports,
+  template import/export, backups), which would make "All files access"
+  unnecessary; `FilePickerBridge` already supports any MIME type.
+- Share sheet, and the iOS document picker (`UIDocumentPickerViewController`),
+  so files can go straight to email, Drive or iCloud. This needs a small
+  amount of Swift glue on iOS.
 - Open PDFs in the system viewer from inside the app.

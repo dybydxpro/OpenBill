@@ -1,5 +1,6 @@
-//! Android only: compiles `java/` (the biometric prompt bridge) into
-//! `$OUT_DIR/classes.dex`, which `src/android.rs` embeds and loads at runtime.
+//! Android only: compiles `java/` (the biometric prompt and file picker
+//! bridges) into `$OUT_DIR/classes.dex`, which `src/android/dex.rs` embeds and
+//! loads at runtime.
 //!
 //! Needs a JDK (`JAVA_HOME`, or `javac`/`java` on PATH) and the Android SDK
 //! (`ANDROID_HOME`) with an `android-35` platform and build-tools (for d8).
@@ -8,7 +9,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const JAVA_SRC: &str = "java/com/openbilling/app/BiometricBridge.java";
+const JAVA_DIR: &str = "java";
 const PLATFORM: &str = "android-35";
 const MIN_API: &str = "26";
 
@@ -36,18 +37,20 @@ fn main() {
     let _ = std::fs::remove_dir_all(&classes);
     std::fs::create_dir_all(&classes).unwrap();
 
+    let mut sources = Vec::new();
+    collect_files(Path::new(JAVA_DIR), "java", &mut sources);
     run(
         Command::new(jdk_tool("javac"))
             .args(["--release", "8", "-Xlint:-options", "-encoding", "UTF-8", "-cp"])
             .arg(&android_jar)
             .arg("-d")
             .arg(&classes)
-            .arg(JAVA_SRC),
+            .args(&sources),
         "javac",
     );
 
     let mut class_files = Vec::new();
-    collect_class_files(&classes, &mut class_files);
+    collect_files(&classes, "class", &mut class_files);
     run(
         Command::new(jdk_tool("java"))
             .arg("-cp")
@@ -114,12 +117,13 @@ fn jdk_tool(name: &str) -> PathBuf {
     }
 }
 
-fn collect_class_files(dir: &Path, out: &mut Vec<PathBuf>) {
+/// Every file below `dir` with this extension.
+fn collect_files(dir: &Path, extension: &str, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
         if path.is_dir() {
-            collect_class_files(&path, out);
-        } else if path.extension().is_some_and(|e| e == "class") {
+            collect_files(&path, extension, out);
+        } else if path.extension().is_some_and(|e| e == extension) {
             out.push(path);
         }
     }
@@ -136,5 +140,5 @@ fn run(cmd: &mut Command, what: &str) {
 }
 
 fn fail(msg: &str) -> ! {
-    panic!("Android biometric bridge: {msg}");
+    panic!("Android Java bridges: {msg}");
 }

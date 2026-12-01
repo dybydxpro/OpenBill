@@ -1,21 +1,19 @@
 //! Fingerprint / face unlock through Android's BiometricPrompt.
 //!
 //! BiometricPrompt reports through a Java callback class, and this app has no
-//! Java code (NativeActivity). So `java/.../BiometricBridge.java` is compiled
-//! to a .dex by `build.rs`, embedded here, and loaded with
-//! `InMemoryDexClassLoader` the first time it is needed. Its native
-//! `onResult` method is implemented below.
+//! Java code (NativeActivity). So `java/.../BiometricBridge.java` is loaded
+//! from the embedded .dex (see `dex.rs`) the first time it is needed. Its
+//! native `onResult` method is implemented below.
 
 use app_ui::{BiometricDone, BiometricResult, Biometrics};
-use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
+use jni::objects::{GlobalRef, JClass, JString, JValue};
 use jni::sys::jint;
 use jni::{JNIEnv, NativeMethod};
 use std::ffi::c_void;
 use std::sync::{Mutex, OnceLock};
 
-use super::with_env;
+use super::{dex, with_env};
 
-static DEX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/classes.dex"));
 const BRIDGE_CLASS: &str = "com.openbilling.app.BiometricBridge";
 
 /// The loaded bridge class (`None` if loading failed, so we don't retry).
@@ -32,40 +30,17 @@ pub fn biometrics() -> Biometrics {
 
 fn bridge() -> Option<&'static GlobalRef> {
     BRIDGE
-        .get_or_init(|| with_env(|env, activity| load_bridge(env, activity)))
+        .get_or_init(|| {
+            dex::load_class(
+                BRIDGE_CLASS,
+                &[NativeMethod {
+                    name: "onResult".into(),
+                    sig: "(ILjava/lang/String;)V".into(),
+                    fn_ptr: on_result as *mut c_void,
+                }],
+            )
+        })
         .as_ref()
-}
-
-fn load_bridge(env: &mut JNIEnv, activity: &JObject) -> jni::errors::Result<GlobalRef> {
-    // SAFETY: DEX is static, lives for the whole program and is never written.
-    let buffer = unsafe { env.new_direct_byte_buffer(DEX.as_ptr() as *mut u8, DEX.len())? };
-    let parent = env
-        .call_method(activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
-        .l()?;
-    let loader = env.new_object(
-        "dalvik/system/InMemoryDexClassLoader",
-        "(Ljava/nio/ByteBuffer;Ljava/lang/ClassLoader;)V",
-        &[JValue::Object(&buffer), JValue::Object(&parent)],
-    )?;
-    let name = env.new_string(BRIDGE_CLASS)?;
-    let class: JClass = env
-        .call_method(
-            &loader,
-            "loadClass",
-            "(Ljava/lang/String;)Ljava/lang/Class;",
-            &[JValue::Object(&name)],
-        )?
-        .l()?
-        .into();
-    env.register_native_methods(
-        &class,
-        &[NativeMethod {
-            name: "onResult".into(),
-            sig: "(ILjava/lang/String;)V".into(),
-            fn_ptr: on_result as *mut c_void,
-        }],
-    )?;
-    env.new_global_ref(class)
 }
 
 fn available() -> bool {

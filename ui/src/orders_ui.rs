@@ -598,16 +598,18 @@ fn generate_invoice(ctx: &Rc<Ctx>) {
     }
 }
 
-fn save_snapshot(ctx: &Ctx, snap: &invoice_service::InvoiceSnapshot) {
+/// The user chooses where the PDF goes (the system "Save as" screen on Android).
+fn save_snapshot(ctx: &Rc<Ctx>, snap: &invoice_service::InvoiceSnapshot) {
     let bytes = match pdf_service::render_invoice(snap) {
         Ok(b) => b,
         Err(e) => return ctx.fail(&e),
     };
-    files::save(
+    files::save_as(
         ctx,
         "Save invoice PDF",
         &snap.file_name(),
         ("PDF document", &["pdf"]),
+        "application/pdf",
         &bytes,
     );
 }

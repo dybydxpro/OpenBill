@@ -15,4 +15,4 @@ Slint front-end shared by the desktop (`../desktop`) and mobile (`../mobile`) ap
   `windows/MainWindow.slint` (shell, navigation and dialogs).
 - `src/` – one controller per area (`auth_ui`, `orders_ui`, `templates_ui`, …).
   Each registers its `Api` callbacks and calls into `app-core`.
-- `src/files.rs` – the only platform-specific part: native dialogs (`desktop` feature) or an export folder plus an in-app file picker (mobile).
+- `src/files.rs` – the only platform-specific part: native dialogs (`desktop` feature; each kind of file reopens the folder used last) or an export folder plus an in-app file picker (mobile). On Android, logos and invoice PDFs go through the system file picker instead (`SystemFiles`).

@@ -1,13 +1,19 @@
 //! Platform-specific file handling.
 //!
-//! * **Desktop** (`desktop` feature): native save/open dialogs, and previews
-//!   open in the system's default app.
-//! * **Mobile**: there are no native dialogs. New files go to the shared
-//!   Download folder on Android (once "All files access" is granted) or to the
-//!   app's export folder. Picking a file opens an in-app browser: on Android
-//!   it covers the whole internal storage, elsewhere the export folder.
+//! * **Desktop** (`desktop` feature): native save/open dialogs, which reopen
+//!   the folder last used for each kind of file (invoices, logos, backups,
+//!   ...), and previews open in the system's default app.
+//! * **Mobile**: on Android, pictures come from the system file picker and
+//!   invoices are saved through the system "Save as" screen ([`SystemFiles`]).
+//!   Other new files go to the shared Download folder on Android (once "All
+//!   files access" is granted) or to the app's export folder. Picking other
+//!   files opens an in-app browser: on Android it covers the whole internal
+//!   storage, elsewhere the export folder.
 
+#[cfg(feature = "desktop")]
+use app_core::db::{get_setting, set_setting};
 use slint::ComponentHandle;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -28,6 +34,44 @@ pub struct Platform {
     pub public_downloads: Option<PublicDownloads>,
     /// Phones: fingerprint / face unlock through the OS.
     pub biometrics: Option<Biometrics>,
+    /// Android: the system file picker and "Save as" screen.
+    pub system_files: Option<SystemFiles>,
+}
+
+/// Outcome of a system file dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SystemFileResult {
+    /// Open: the path of the app's copy of the chosen file.
+    /// Save: the name the file was saved under.
+    Done(String),
+    Cancelled,
+    /// The text comes from the OS and may be empty.
+    Error(String),
+}
+
+/// Callback that receives a system dialog's outcome. May run on any thread.
+pub type SystemFileDone = Box<dyn FnOnce(SystemFileResult) + Send>;
+
+/// The OS file dialogs on phones (Android's Storage Access Framework). They
+/// need no storage permission.
+pub struct SystemFiles {
+    /// Lets the user choose a file of one of `mime_types` and copies it into
+    /// the app, then calls `done` once.
+    pub open: fn(mime_types: &[&str], done: SystemFileDone),
+    /// Lets the user choose the folder and name for `file_name`, writes
+    /// `bytes` there, then calls `done` once.
+    pub save: fn(file_name: &str, mime_type: &str, bytes: &[u8], done: SystemFileDone),
+}
+
+/// What to do on the UI thread when a system dialog closes.
+type SystemAction = Box<dyn FnOnce(&Rc<Ctx>, SystemFileResult)>;
+
+thread_local! {
+    /// The system dialog that is open now, as (number, app, action). Opening
+    /// another one replaces it, and a late answer from the old one is ignored.
+    static SYSTEM_DIALOG: RefCell<Option<(u64, Rc<Ctx>, SystemAction)>> =
+        const { RefCell::new(None) };
+    static DIALOG_COUNT: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Outcome of a system biometric prompt.
@@ -118,6 +162,7 @@ impl Platform {
             window_size: None,
             public_downloads: None,
             biometrics: None,
+            system_files: None,
         }
     }
 
@@ -157,30 +202,27 @@ fn unique_path(dir: &Path, file_name: &str) -> PathBuf {
         .expect("some name is free")
 }
 
-/// Destination for a new file: a save dialog on desktop, a free name in the
+/// Destination for a new file: a save dialog on desktop (opened in `start`,
+/// else in the folder last used for this kind of file), a free name in the
 /// export folder on mobile. `None` if the user cancelled.
-pub fn choose_save_path(
+fn choose_save_path(
     ctx: &Ctx,
     title: &str,
     file_name: &str,
     filter: Filter,
+    start: Option<&Path>,
 ) -> Option<PathBuf> {
     Some(match &ctx.platform.files {
         #[cfg(feature = "desktop")]
         FileAccess::Native => {
-            let mut dialog = rfd::FileDialog::new()
-                .set_title(title)
+            let path = native_dialog(ctx, title, filter, start)
                 .set_file_name(file_name)
-                .add_filter(filter.0, filter.1);
-            if let Some(dir) =
-                directories::UserDirs::new().and_then(|u| u.document_dir().map(Path::to_path_buf))
-            {
-                dialog = dialog.set_directory(dir);
-            }
-            dialog.save_file()?
+                .save_file()?;
+            remember_folder(ctx, filter, &path);
+            path
         }
         FileAccess::Folder(dir) => {
-            let _ = (title, filter);
+            let _ = (title, filter, start);
             let dir = save_dir(ctx, dir);
             if let Err(e) = std::fs::create_dir_all(&dir) {
                 ctx.toast("error", format!("Couldn't create the export folder: {e}"));
@@ -189,6 +231,46 @@ pub fn choose_save_path(
             unique_path(&dir, file_name)
         }
     })
+}
+
+/// Settings key of the folder last used in a desktop dialog for this kind of
+/// file, e.g. `folder.pdf` for invoices. Each kind remembers its own folder.
+#[cfg(feature = "desktop")]
+fn folder_key(filter: Filter) -> Option<String> {
+    filter.1.first().map(|ext| format!("folder.{ext}"))
+}
+
+/// A desktop open/save dialog. It opens in `start` when given, else in the
+/// folder last used for this kind of file, else in Documents (skipping
+/// folders that no longer exist).
+#[cfg(feature = "desktop")]
+fn native_dialog(ctx: &Ctx, title: &str, filter: Filter, start: Option<&Path>) -> rfd::FileDialog {
+    let remembered = folder_key(filter)
+        .and_then(|key| ctx.with_conn(|c| get_setting(c, &key)).ok().flatten())
+        .map(PathBuf::from);
+    let documents =
+        directories::UserDirs::new().and_then(|u| u.document_dir().map(Path::to_path_buf));
+    let mut dialog = rfd::FileDialog::new()
+        .set_title(title)
+        .add_filter(filter.0, filter.1);
+    if let Some(dir) = start
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(remembered)
+        .chain(documents)
+        .find(|d| d.is_dir())
+    {
+        dialog = dialog.set_directory(dir);
+    }
+    dialog
+}
+
+/// Remembers the folder of a file chosen in a desktop dialog, for next time.
+#[cfg(feature = "desktop")]
+fn remember_folder(ctx: &Ctx, filter: Filter, file: &Path) {
+    if let (Some(key), Some(dir)) = (folder_key(filter), file.parent()) {
+        let _ = ctx.with_conn(|c| set_setting(c, &key, &dir.display().to_string()));
+    }
 }
 
 /// Where a new file goes on a phone: the shared Download folder when we may
@@ -274,7 +356,7 @@ pub fn save(
     filter: Filter,
     bytes: &[u8],
 ) -> Option<PathBuf> {
-    let path = choose_save_path(ctx, title, file_name, filter)?;
+    let path = choose_save_path(ctx, title, file_name, filter, None)?;
     match std::fs::write(&path, bytes) {
         Ok(()) => {
             ctx.success(format!("Saved {}", saved_label(ctx, &path)));
@@ -284,6 +366,86 @@ pub fn save(
             ctx.toast("error", format!("Couldn't save the file: {e}"));
             None
         }
+    }
+}
+
+/// Saves `bytes` in a folder the user chooses each time and shows a toast.
+/// Android: the system "Save as" screen, where the name can be changed too.
+/// Elsewhere the same as [`save`]: the save dialog on desktop.
+pub fn save_as(
+    ctx: &Rc<Ctx>,
+    title: &str,
+    file_name: &str,
+    filter: Filter,
+    mime_type: &str,
+    bytes: &[u8],
+) {
+    let Some(system) = &ctx.platform.system_files else {
+        save(ctx, title, file_name, filter, bytes);
+        return;
+    };
+    let save_in_system = system.save;
+    system_dialog(
+        ctx,
+        Box::new(|ctx: &Rc<Ctx>, result: SystemFileResult| match result {
+            SystemFileResult::Done(name) => ctx.success(format!("Saved {name}")),
+            SystemFileResult::Cancelled => {}
+            SystemFileResult::Error(e) => ctx.toast("error", failure("Couldn't save the file", &e)),
+        }),
+        |done| save_in_system(file_name, mime_type, bytes, done),
+    );
+}
+
+/// Lets the user choose a PNG or JPEG picture, then runs `action` with it.
+/// Android: the system picker (photos, Downloads, Drive, ...). Elsewhere the
+/// same as [`pick`].
+pub fn pick_image(
+    ctx: &Rc<Ctx>,
+    title: &str,
+    action: impl FnOnce(&Rc<Ctx>, PathBuf) + 'static,
+) {
+    let Some(system) = &ctx.platform.system_files else {
+        pick(ctx, title, ("Picture", &["png", "jpg", "jpeg"]), action);
+        return;
+    };
+    let open = system.open;
+    system_dialog(
+        ctx,
+        Box::new(move |ctx: &Rc<Ctx>, result: SystemFileResult| match result {
+            SystemFileResult::Done(path) => action(ctx, PathBuf::from(path)),
+            SystemFileResult::Cancelled => {}
+            SystemFileResult::Error(e) => {
+                ctx.toast("error", failure("Couldn't open the picture", &e))
+            }
+        }),
+        |done| open(&["image/png", "image/jpeg"], done),
+    );
+}
+
+/// Opens a system dialog with `show`; `action` gets its outcome on the UI thread.
+fn system_dialog(ctx: &Rc<Ctx>, action: SystemAction, show: impl FnOnce(SystemFileDone)) {
+    let id = DIALOG_COUNT.with(|n| {
+        n.set(n.get() + 1);
+        n.get()
+    });
+    SYSTEM_DIALOG.with(|d| *d.borrow_mut() = Some((id, ctx.clone(), action)));
+    show(Box::new(move |result: SystemFileResult| {
+        // The OS answers on its own thread; hop to the UI thread.
+        let _ = slint::invoke_from_event_loop(move || {
+            let dialog = SYSTEM_DIALOG.with(|d| d.borrow_mut().take_if(|(open, ..)| *open == id));
+            if let Some((_, ctx, action)) = dialog {
+                action(&ctx, result);
+            }
+        });
+    }));
+}
+
+/// "Couldn't save the file: <reason>", or without the reason when the OS gave none.
+fn failure(what: &str, reason: &str) -> String {
+    if reason.trim().is_empty() {
+        format!("{what}.")
+    } else {
+        format!("{what}: {reason}")
     }
 }
 
@@ -297,15 +459,8 @@ pub fn pick(
     match &ctx.platform.files {
         #[cfg(feature = "desktop")]
         FileAccess::Native => {
-            let mut dialog = rfd::FileDialog::new()
-                .set_title(title)
-                .add_filter(filter.0, filter.1);
-            if let Some(dir) =
-                directories::UserDirs::new().and_then(|u| u.document_dir().map(Path::to_path_buf))
-            {
-                dialog = dialog.set_directory(dir);
-            }
-            if let Some(path) = dialog.pick_file() {
+            if let Some(path) = native_dialog(ctx, title, filter, None).pick_file() {
+                remember_folder(ctx, filter, &path);
                 action(ctx, path);
             }
         }
@@ -317,8 +472,9 @@ pub fn pick(
 
 /// Lets the user choose where to save `file_name`, then runs `action` with
 /// the full path (a free name in the chosen folder). Desktop: the system save
-/// dialog. Phones: the in-app browser in folder mode ("Save here"), opened in
-/// `start` when that folder still exists, else in Download.
+/// dialog, opened in `start` when that folder still exists. Phones: the in-app
+/// browser in folder mode ("Save here"), opened in `start` when that folder
+/// still exists, else in Download.
 pub fn choose_save(
     ctx: &Rc<Ctx>,
     title: &str,
@@ -330,8 +486,7 @@ pub fn choose_save(
     match &ctx.platform.files {
         #[cfg(feature = "desktop")]
         FileAccess::Native => {
-            let _ = start;
-            if let Some(path) = choose_save_path(ctx, title, file_name, filter) {
+            if let Some(path) = choose_save_path(ctx, title, file_name, filter, start) {
                 action(ctx, path);
             }
         }
