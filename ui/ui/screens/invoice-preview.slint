@@ -1,7 +1,7 @@
 import { Theme, Icons } from "../theme.slint";
 import { PaperColors } from "../palette.slint";
 import { Api, InvoiceDoc } from "../globals.slint";
-import { Btn } from "../components/widgets.slint";
+import { Backdrop, Btn } from "../components/widgets.slint";
 
 // The invoice as it will look on paper. Colours are fixed (not themed) because
 // the printed page is always white.
@@ -157,14 +157,15 @@ component Paper inherits Rectangle {
 }
 
 export component InvoicePreviewScreen inherits Rectangle {
-    background: Theme.bg;
+    // Covers the app, so it brings its own backdrop.
+    Backdrop { }
     // Swallow touches so nothing underneath reacts.
     TouchArea { }
 
     VerticalLayout {
         Rectangle {
             height: 56px;
-            background: Theme.surface;
+            background: Theme.glass-strong;
             HorizontalLayout {
                 padding-left: 8px;
                 padding-right: 12px;

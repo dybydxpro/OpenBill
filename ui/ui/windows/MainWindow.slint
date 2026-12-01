@@ -6,7 +6,7 @@ import {
     OrderRow, CustomerRow, TemplateRow, InvoiceRow, VersionRow, ItemRow, Kpi, Bar, NameTotal,
     FilePicker, FileRow, InvoiceDoc, Forms
 } from "../globals.slint";
-import { Btn, Chip, Icon, Modal } from "../components/widgets.slint";
+import { Backdrop, Btn, Chip, GlassPanel, Icon, Modal } from "../components/widgets.slint";
 import { AuthScreen } from "../screens/auth.slint";
 import { DashboardPage } from "../screens/dashboard.slint";
 import { OrdersPage, OrderEditPage, OrderViewPage, GenerateInvoiceDialog } from "../screens/orders.slint";
@@ -72,11 +72,15 @@ component SideNavItem inherits Rectangle {
     in property <NavEntry> entry;
     property <bool> active: Nav.is-active(entry.key);
 
-    height: 42px;
-    border-radius: 8px;
+    // The active page is a solid pill that glows; the others are bare until hovered.
+    height: 44px;
+    border-radius: self.height / 2;
     background: active ? (ta.has-hover ? Theme.primary-hover : Theme.primary) : (ta.has-hover ? Theme.nav-hover : transparent);
     border-width: active ? 1px : 0px;
     border-color: Theme.accent-border;
+    drop-shadow-blur: active ? 14px : 0px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: active ? Theme.primary-glow : transparent;
     animate background { duration: 120ms; }
     accessible-role: tab;
     accessible-label: entry.label;
@@ -87,7 +91,7 @@ component SideNavItem inherits Rectangle {
         clicked => { Api.navigate(root.entry.key); }
     }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 16px;
         spacing: 12px;
         VerticalLayout {
             alignment: center;
@@ -107,10 +111,9 @@ component SideNavItem inherits Rectangle {
     }
 }
 
-component Sidebar inherits Rectangle {
+// Floating glass column, inset from the window edges.
+component Sidebar inherits GlassPanel {
     width: 236px;
-    background: Theme.nav-bg;
-    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
 
     VerticalLayout {
         padding: 14px;
@@ -121,9 +124,9 @@ component Sidebar inherits Rectangle {
             padding-bottom: 22px;
             spacing: 10px;
             Rectangle {
-                width: 36px;
-                height: 36px;
-                border-radius: 16px;
+                width: 38px;
+                height: 38px;
+                border-radius: self.width / 2;
                 background: Theme.primary;
                 border-width: 1px;
                 border-color: Theme.accent-border;
@@ -156,15 +159,15 @@ component Sidebar inherits Rectangle {
         Rectangle { vertical-stretch: 1; }
 
         lock := Rectangle {
-            height: 42px;
-            border-radius: 8px;
+            height: 44px;
+            border-radius: self.height / 2;
             background: lock-ta.has-hover ? Theme.nav-hover : transparent;
             lock-ta := TouchArea {
                 mouse-cursor: pointer;
                 clicked => { Api.lock(); }
             }
             HorizontalLayout {
-                padding-left: 12px;
+                padding-left: 16px;
                 spacing: 12px;
                 VerticalLayout {
                     alignment: center;
@@ -185,10 +188,9 @@ component Sidebar inherits Rectangle {
     }
 }
 
+// Phones: no bar of its own; the title sits straight on the backdrop.
 component TopBar inherits Rectangle {
     height: 56px;
-    background: Theme.nav-bg;
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
     HorizontalLayout {
         padding-left: 16px;
         padding-right: 8px;
@@ -196,9 +198,9 @@ component TopBar inherits Rectangle {
         VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 30px;
-                height: 30px;
-                border-radius: 8px;
+                width: 32px;
+                height: 32px;
+                border-radius: self.width / 2;
                 background: Theme.primary;
                 border-width: 1px;
                 border-color: Theme.accent-border;
@@ -223,8 +225,10 @@ component TopBar inherits Rectangle {
             Rectangle {
                 width: 40px;
                 height: 40px;
-                border-radius: 8px;
-                background: top-lock.has-hover ? Theme.nav-hover : transparent;
+                border-radius: self.width / 2;
+                background: top-lock.has-hover ? Theme.glass-strong : Theme.glass-soft;
+                border-width: 1px;
+                border-color: Theme.glass-edge;
                 top-lock := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { Api.lock(); }
@@ -286,13 +290,20 @@ component BottomTab inherits Rectangle {
     }
 }
 
-// Phone tab bar: four main destinations plus "More" (max five tabs).
+// Phone tab bar: four main destinations plus "More" (max five tabs). A
+// floating glass pill, inset from the screen edges.
 component BottomNav inherits Rectangle {
-    height: 68px;
-    background: Theme.surface;
-    Rectangle { y: 0; height: 1px; background: Theme.border; }
+    height: 66px;
+    border-radius: self.height / 2;
+    background: Theme.glass-strong;
+    border-width: 1px;
+    border-color: Theme.glass-edge;
+    drop-shadow-blur: 24px;
+    drop-shadow-offset-y: 6px;
+    drop-shadow-color: Theme.shadow;
     HorizontalLayout {
-        padding-top: 4px;
+        padding-left: 6px;
+        padding-right: 6px;
         for entry in Nav.primary: BottomTab {
             label: entry.short;
             icon: entry.icon;
@@ -334,7 +345,7 @@ component MoreRow inherits Rectangle {
             Rectangle {
                 width: 38px;
                 height: 38px;
-                border-radius: 16px;
+                border-radius: self.width / 2;
                 background: root.danger ? Theme.danger-soft : Theme.primary-soft;
                 Icon {
                     source: root.icon;
@@ -371,10 +382,10 @@ component MoreSheet inherits Rectangle {
     sheet := Rectangle {
         y: parent.height - self.height;
         height: body.preferred-height;
-        background: Theme.surface;
+        background: Theme.dialog;
         border-radius: Theme.radius-lg;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.glass-edge;
         drop-shadow-blur: 24px;
         drop-shadow-color: Theme.shadow;
         // Swallow taps on the sheet itself.
@@ -425,9 +436,9 @@ component Toast inherits Rectangle {
     width: min(root.max-width-avail, max(280px, t.preferred-width + 90px));
     height: max(48px, t.preferred-height + 26px);
     border-radius: Theme.radius;
-    background: Theme.surface;
+    background: Theme.dialog;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.glass-edge;
     drop-shadow-blur: 18px;
     drop-shadow-color: Theme.shadow;
     drop-shadow-offset-y: 4px;
@@ -465,7 +476,7 @@ component Toast inherits Rectangle {
             Rectangle {
                 width: 32px;
                 height: 32px;
-                border-radius: 6px;
+                border-radius: self.width / 2;
                 background: close-ta.has-hover ? Theme.surface-alt : transparent;
                 close-ta := TouchArea {
                     mouse-cursor: pointer;
@@ -608,10 +619,14 @@ component FilePickerDialog inherits Modal {
     }
 }
 
+// The app's frame. Transparent: the window's Backdrop shows through.
 component Shell inherits Rectangle {
-    background: Theme.bg;
     HorizontalLayout {
-        if !Theme.compact: Sidebar { }
+        if !Theme.compact: VerticalLayout {
+            padding: 14px;
+            padding-right: 0px;
+            Sidebar { vertical-stretch: 1; }
+        }
         VerticalLayout {
             if Theme.compact: TopBar { }
             Rectangle {
@@ -628,7 +643,13 @@ component Shell inherits Rectangle {
                 if AppState.page == "settings": SettingsPage { }
                 if Theme.compact && AppState.more-open: MoreSheet { }
             }
-            if Theme.compact: BottomNav { }
+            if Theme.compact: VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-top: 6px;
+                padding-bottom: 10px;
+                BottomNav { }
+            }
         }
     }
 }
@@ -678,6 +699,9 @@ export component MainWindow inherits Window {
         ? max(0px, self.height - self.virtual-keyboard-position.y - self.inset-bottom)
         : 0px;
 
+    // The colourful backdrop that every glass panel sits on.
+    Backdrop { }
+
     // Status-bar backdrop. Always dark: Android draws light status-bar icons.
     Rectangle {
         y: 0;
@@ -687,7 +711,8 @@ export component MainWindow inherits Window {
 
     // Root key handler. Its capture phase sees every key before the focused
     // element, so the Android Back button navigates inside the app instead of
-    // closing it (only unhandled Back presses leave the app).
+    // closing it (only unhandled Back presses leave the app), and F11 toggles
+    // full screen on desktop wherever the focus is.
     // Gives keyboard focus back to the root handler (after a page change or a
     // dialog closes) so Back keeps working.
     public function reclaim-focus() { keys.focus(); }
@@ -708,6 +733,10 @@ export component MainWindow inherits Window {
             if e.text == Key.Back {
                 self.back-down = Api.back();
                 return self.back-down ? accept : reject;
+            }
+            if e.text == Key.F11 && !AppState.mobile {
+                root.full-screen = !root.full-screen;
+                return accept;
             }
             reject
         }
@@ -737,7 +766,8 @@ export component MainWindow inherits Window {
             if AppState.toast-visible: Toast {
                 max-width-avail: min(560px, parent.width - 32px);
                 x: (parent.width - self.width) / 2;
-                y: parent.height - self.height - (Theme.compact && AppState.screen == "app" ? 78px : 24px);
+                // Above the floating tab bar on phones (66px bar + 16px of margins).
+                y: parent.height - self.height - (Theme.compact && AppState.screen == "app" ? 94px : 24px);
             }
         }
     }

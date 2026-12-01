@@ -23,13 +23,14 @@ export component BarChart inherits Rectangle {
             }
             HorizontalLayout {
                 alignment: center;
+                // Rounded columns that fade towards the baseline.
                 Rectangle {
                     width: Theme.compact ? 22px : 36px;
-                    height: max(4px, root.chart-height * bar.ratio);
-                    border-radius: 6px;
-                    background: bar.ratio > 0 ? Theme.primary : Theme.neutral-soft;
-                    border-width: bar.ratio > 0 ? 1px : 0px;
-                    border-color: Theme.accent-border;
+                    height: max(6px, root.chart-height * bar.ratio);
+                    border-radius: min(self.width, self.height) / 2;
+                    background: bar.ratio > 0
+                        ? @linear-gradient(180deg, Theme.primary 0%, Theme.primary.with-alpha(0.45) 100%)
+                        : Theme.neutral-soft;
                     animate height { duration: 500ms; easing: ease-out; }
                 }
             }

@@ -1,7 +1,7 @@
 import { ListView } from "std-widgets.slint";
 import { Theme, Icons } from "../theme.slint";
 import { Api, InvoicesState, InvoiceRow } from "../globals.slint";
-import { Btn, PageHeader, EmptyState, SearchBox, StatusPill, Label, Icon } from "../components/widgets.slint";
+import { Btn, GlassPanel, PageHeader, EmptyState, SearchBox, StatusPill, Label, Icon } from "../components/widgets.slint";
 
 component InvoiceRowView inherits Rectangle {
     in property <InvoiceRow> data;
@@ -23,7 +23,7 @@ component InvoiceRowView inherits Rectangle {
             Rectangle {
                 width: 36px;
                 height: 36px;
-                border-radius: 8px;
+                border-radius: self.width / 2;
                 background: Theme.primary-soft;
                 Icon {
                     source: Icons.invoice;
@@ -105,12 +105,8 @@ export component InvoicesPage inherits VerticalLayout {
         changed => { Api.invoices-search(); }
     }
 
-    Rectangle {
+    GlassPanel {
         vertical-stretch: 1;
-        background: Theme.surface;
-        border-radius: Theme.radius;
-        border-width: 1px;
-        border-color: Theme.border;
         clip: true;
 
         if InvoicesState.rows.length == 0: EmptyState {
