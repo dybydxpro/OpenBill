@@ -1,12 +1,15 @@
-//! Android specifics: where data lives, the shared Download folder, and the
-//! one-time "All files access" request that lets us write there.
+//! Android specifics: where data lives, the shared Download folder, the
+//! one-time "All files access" request that lets us write there, and the
+//! system file picker.
 //!
 //! * Data (database): `Android/data/com.openbilling.app/files` in internal
 //!   storage. Older versions kept it in app-private storage; it is copied over
 //!   on first start.
-//! * Downloaded files (invoices, backups, reports): the shared `Download`
-//!   folder. Android only allows that with "All files access", so until the
-//!   user grants it files go to the app folder instead.
+//! * Invoices: saved through the system "Save as" screen, where the user
+//!   chooses the folder. Logos come from the system file picker.
+//! * Other downloaded files (backups, reports): the shared `Download` folder.
+//!   Android only allows that with "All files access", so until the user
+//!   grants it files go to the app folder instead.
 
 use app_ui::PublicDownloads;
 use jni::objects::{JObject, JValue};
@@ -15,6 +18,8 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 mod biometric;
+mod dex;
+mod picker;
 
 const PACKAGE: &str = "com.openbilling.app";
 const DOWNLOAD_DIR: &str = "/storage/emulated/0/Download";
@@ -49,7 +54,15 @@ pub fn main(app: AndroidApp) {
         request_access,
     };
     let biometrics = Some(biometric::biometrics());
-    if let Err(e) = crate::run(data_dir.clone(), export_dir, None, Some(downloads), biometrics) {
+    let system_files = Some(picker::system_files());
+    if let Err(e) = crate::run(
+        data_dir.clone(),
+        export_dir,
+        None,
+        Some(downloads),
+        biometrics,
+        system_files,
+    ) {
         let _ = std::fs::write(data_dir.join("startup-error.log"), e.to_string());
     }
 }

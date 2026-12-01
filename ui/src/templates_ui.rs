@@ -248,23 +248,18 @@ fn show_logo(f: &TemplateForm, stored: &str) {
 }
 
 fn pick_logo(ctx: &Rc<Ctx>) {
-    files::pick(
-        ctx,
-        "Choose a logo",
-        ("Picture", &["png", "jpg", "jpeg"]),
-        |ctx, path| {
-            let result = std::fs::read(&path)
-                .map_err(CoreError::from)
-                .and_then(|bytes| app_core::logo_service::from_file_bytes(&bytes));
-            match result {
-                Ok(stored) => {
-                    show_logo(&ctx.ui().global::<TemplateForm>(), &stored);
-                    *ctx.logo.borrow_mut() = stored;
-                }
-                Err(e) => ctx.fail(&e),
+    files::pick_image(ctx, "Choose a logo", |ctx, path| {
+        let result = std::fs::read(&path)
+            .map_err(CoreError::from)
+            .and_then(|bytes| app_core::logo_service::from_file_bytes(&bytes));
+        match result {
+            Ok(stored) => {
+                show_logo(&ctx.ui().global::<TemplateForm>(), &stored);
+                *ctx.logo.borrow_mut() = stored;
             }
-        },
-    );
+            Err(e) => ctx.fail(&e),
+        }
+    });
 }
 
 fn remove_logo(ctx: &Ctx) {

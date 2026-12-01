@@ -25,7 +25,10 @@ mod reports_ui;
 mod settings_ui;
 mod templates_ui;
 
-pub use files::{BiometricDone, BiometricResult, Biometrics, FileAccess, Platform, PublicDownloads};
+pub use files::{
+    BiometricDone, BiometricResult, Biometrics, FileAccess, Platform, PublicDownloads,
+    SystemFileDone, SystemFileResult, SystemFiles,
+};
 
 slint::include_modules!();
 
