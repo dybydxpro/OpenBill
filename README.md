@@ -1,4 +1,4 @@
-# OpenBilling
+# OpenBill
 
 Order management and invoicing for small businesses that don't have an ERP.
 Built with Rust, [Slint](https://slint.dev) and SQLite. All data stays on the
@@ -31,7 +31,7 @@ device.
   to CSV.
 - **Backup and restore.** One `.obbackup` file (a zip with a consistent
   SQLite snapshot and a manifest). Restoring replaces everything, keeps the
-  previous database as `openbilling.db.before-restore`, and locks the app.
+  previous database as `OpenBill.db.before-restore`, and locks the app.
 - **Responsive UI.** A sidebar on wide windows. Below 880px wide (phones)
   there is a five-tab bottom bar (Home, Orders, Invoices, Clients, More), and
   the Android Back button navigates inside the app.
@@ -59,7 +59,7 @@ To try the app with sample data in a separate folder (the demo PIN is `205813`):
 
 ```sh
 cargo run -p app-core --example seed_demo -- ./demo-data
-OPENBILLING_DATA_DIR=./demo-data cargo run -p open-billing
+OpenBill_DATA_DIR=./demo-data cargo run -p open-billing
 ```
 
 `cargo run -p app-core --example sample_invoice -- out.pdf` renders a sample
@@ -68,11 +68,11 @@ invoice PDF.
 For Android builds, install the Android SDK and NDK and set `ANDROID_HOME` and
 `ANDROID_NDK_ROOT`; the steps are in [mobile/README.md](mobile/README.md#android).
 
-Data location (override with `OPENBILLING_DATA_DIR`):
+Data location (override with `OpenBill_DATA_DIR`):
 
-- Windows: `%APPDATA%\OpenBilling\OpenBilling\data`
-- macOS: `~/Library/Application Support/com.OpenBilling.OpenBilling`
-- Linux: `~/.local/share/openbilling`
+- Windows: `%APPDATA%\OpenBill\OpenBill\data`
+- macOS: `~/Library/Application Support/com.OpenBill.OpenBill`
+- Linux: `~/.local/share/OpenBill`
 
 ## Template XML
 
@@ -112,7 +112,7 @@ defaults shown above, and unknown elements are ignored.
   backend, native file dialogs through `rfd`). Only Windows has been run and
   checked so far.
 - **Android:** built with `cargo apk` and run on the Android emulator. See
-  [mobile/README.md](mobile/README.md). Files go through an OpenBilling folder
+  [mobile/README.md](mobile/README.md). Files go through an OpenBill folder
   instead of a system share sheet.
 - **iOS:** an XcodeGen project is included in `mobile/ios`, but it hasn't been
   built yet because that needs a Mac with Xcode.

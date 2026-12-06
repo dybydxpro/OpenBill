@@ -159,7 +159,7 @@ impl InvoiceTemplate {
             .map_err(|e| CoreError::Xml(e.to_string()))?;
         Ok(format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-             <!-- OpenBilling invoice template. Edit the values, keep the element names. -->\n\
+             <!-- OpenBill invoice template. Edit the values, keep the element names. -->\n\
              {body}\n"
         ))
     }

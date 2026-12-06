@@ -1,6 +1,6 @@
 [package]
 name = "app-ui"
-description = "OpenBilling user interface shared by the desktop and mobile apps"
+description = "OpenBill user interface shared by the desktop and mobile apps"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

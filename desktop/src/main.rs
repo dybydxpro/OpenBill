@@ -12,7 +12,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         Err(e) => {
             rfd::MessageDialog::new()
                 .set_level(rfd::MessageLevel::Error)
-                .set_title("OpenBilling can't start")
+                .set_title("OpenBill can't start")
                 .set_description(format!(
                     "The database in {} couldn't be opened:\n\n{e}",
                     platform.data_dir.display()

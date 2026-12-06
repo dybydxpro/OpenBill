@@ -14,7 +14,7 @@ use std::sync::{Mutex, OnceLock};
 
 use super::{dex, with_env};
 
-const BRIDGE_CLASS: &str = "com.openbilling.app.BiometricBridge";
+const BRIDGE_CLASS: &str = "com.OpenBill.app.BiometricBridge";
 
 /// The loaded bridge class (`None` if loading failed, so we don't retry).
 static BRIDGE: OnceLock<Option<GlobalRef>> = OnceLock::new();

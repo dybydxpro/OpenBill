@@ -1,18 +1,18 @@
 [package]
 name = "app-mobile"
-description = "OpenBilling for Android and iOS"
+description = "OpenBill for Android and iOS"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 # No binaries here: cargo-apk packages every target of this crate, and a
 # binary can't go into an APK. The iOS executable and the desktop preview live
-# in `launcher/` (package `openbilling-mobile`).
+# in `launcher/` (package `OpenBill-mobile`).
 autobins = false
 
 [lib]
-name = "openbilling"
-# cdylib: the Android app (libopenbilling.so). lib: used by `launcher/`.
+name = "OpenBill"
+# cdylib: the Android app (libOpenBill.so). lib: used by `launcher/`.
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
@@ -33,8 +33,8 @@ jni = "0.21"
 #   cargo apk build --release                         release APK (about 20 MB)
 # ---------------------------------------------------------------------------
 [package.metadata.android]
-package = "com.openbilling.app"
-apk_name = "OpenBilling"
+package = "com.OpenBill.app"
+apk_name = "OpenBill"
 # Phones only by default (every ABI is a full extra build). The emulator needs
 # `--target x86_64-linux-android`.
 build_targets = ["aarch64-linux-android"]
@@ -47,7 +47,7 @@ min_sdk_version = 26
 target_sdk_version = 35
 
 [package.metadata.android.application]
-label = "OpenBilling"
+label = "OpenBill"
 icon = "@mipmap/ic_launcher"
 theme = "@android:style/Theme.Material.Light.NoActionBar"
 

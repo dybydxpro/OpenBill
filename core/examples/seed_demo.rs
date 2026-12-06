@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run -p app-core --example seed_demo -- <data-dir>
-//! OPENBILLING_DATA_DIR=<data-dir> cargo run -p open-billing
+//! OpenBill_DATA_DIR=<data-dir> cargo run -p open-billing
 //! ```
 //! The demo PIN is 205813.
 

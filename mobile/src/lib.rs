@@ -1,4 +1,4 @@
-//! OpenBilling for phones and tablets.
+//! OpenBill for phones and tablets.
 //!
 //! The UI and business logic are shared with the desktop app (`app-ui`,
 //! `app-core`); this crate only provides the platform entry points and decides
@@ -6,8 +6,8 @@
 //!
 //! | Platform | Database                                | Exports / imports (user-visible)            |
 //! |----------|-----------------------------------------|---------------------------------------------|
-//! | Android  | app-private internal storage            | `Android/data/com.openbilling.app/files/OpenBilling` |
-//! | iOS      | `Library/Application Support/OpenBilling` | `Documents/OpenBilling` (Files app → On My iPhone → OpenBilling) |
+//! | Android  | app-private internal storage            | `Android/data/com.OpenBill.app/files/OpenBill` |
+//! | iOS      | `Library/Application Support/OpenBill` | `Documents/OpenBill` (Files app → On My iPhone → OpenBill) |
 
 use app_ui::{Biometrics, FileAccess, Platform, PublicDownloads, SystemFiles};
 use std::path::PathBuf;

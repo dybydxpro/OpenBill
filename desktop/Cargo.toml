@@ -1,6 +1,6 @@
 [package]
 name = "open-billing"
-description = "OpenBilling desktop application (Windows, macOS, Linux)"
+description = "OpenBill desktop application (Windows, macOS, Linux)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

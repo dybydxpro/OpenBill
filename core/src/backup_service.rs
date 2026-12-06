@@ -17,7 +17,7 @@ use crate::error::{CoreError, Result, invalid};
 
 pub const FILE_EXTENSION: &str = "obbackup";
 const MANIFEST: &str = "manifest.json";
-const DB_ENTRY: &str = "openbilling.db";
+const DB_ENTRY: &str = "OpenBill.db";
 const FORMAT: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,7 +38,7 @@ fn count(conn: &Connection, table: &str) -> Result<i64> {
 
 fn manifest_for(conn: &Connection) -> Result<BackupManifest> {
     Ok(BackupManifest {
-        app: "OpenBilling".into(),
+        app: "OpenBill".into(),
         format: FORMAT,
         schema_version: db::schema_version(conn)?,
         created_at: now_string(),
@@ -60,7 +60,7 @@ fn scratch_path(near: &Path, tag: &str) -> PathBuf {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     dir.join(format!(
-        ".openbilling-{tag}-{}-{nanos}.tmp",
+        ".OpenBill-{tag}-{}-{nanos}.tmp",
         std::process::id()
     ))
 }
@@ -96,18 +96,18 @@ pub fn create_backup(conn: &Connection, dest: &Path) -> Result<BackupManifest> {
 /// Reads and checks a backup's manifest without changing anything.
 pub fn inspect_backup(path: &Path) -> Result<BackupManifest> {
     let mut zip = zip::ZipArchive::new(File::open(path)?)
-        .map_err(|_| CoreError::Validation("That file is not an OpenBilling backup.".into()))?;
+        .map_err(|_| CoreError::Validation("That file is not an OpenBill backup.".into()))?;
     let mut text = String::new();
     zip.by_name(MANIFEST)
-        .map_err(|_| CoreError::Validation("That file is not an OpenBilling backup.".into()))?
+        .map_err(|_| CoreError::Validation("That file is not an OpenBill backup.".into()))?
         .read_to_string(&mut text)?;
     let manifest: BackupManifest = serde_json::from_str(&text)?;
-    if manifest.app != "OpenBilling" || manifest.format > FORMAT {
+    if manifest.app != "OpenBill" || manifest.format > FORMAT {
         return invalid("This backup was made by a newer or different app.");
     }
     if manifest.schema_version > SCHEMA_VERSION {
         return invalid(
-            "This backup was made by a newer version of OpenBilling. Update the app first.",
+            "This backup was made by a newer version of OpenBill. Update the app first.",
         );
     }
     Ok(manifest)
@@ -137,7 +137,7 @@ pub(crate) fn extract_verified_db(backup: &Path, out: &Path) -> Result<BackupMan
             |r| r.get(0),
         )?;
         if !has_auth {
-            return invalid("The backup's database is not an OpenBilling database.");
+            return invalid("The backup's database is not an OpenBill database.");
         }
         Ok(())
     })();

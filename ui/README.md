@@ -1,4 +1,4 @@
-# OpenBilling UI (shared)
+# OpenBill UI (shared)
 
 Slint front-end shared by the desktop (`../desktop`) and mobile (`../mobile`) apps. See the [project README](../README.md).
 

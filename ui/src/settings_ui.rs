@@ -97,7 +97,7 @@ pub fn clear_sensitive(ctx: &Ctx) {
 /// the folder used last time.
 fn create_backup(ctx: &Rc<Ctx>) {
     let name = format!(
-        "OpenBilling-backup-{}.{FILE_EXTENSION}",
+        "OpenBill-backup-{}.{FILE_EXTENSION}",
         Local::now().format("%Y-%m-%d")
     );
     let last_folder = ctx
@@ -109,7 +109,7 @@ fn create_backup(ctx: &Rc<Ctx>) {
         ctx,
         "Save backup",
         &name,
-        ("OpenBilling backup", &[FILE_EXTENSION]),
+        ("OpenBill backup", &[FILE_EXTENSION]),
         last_folder.as_deref(),
         write_backup,
     );
@@ -141,7 +141,7 @@ fn restore_backup(ctx: &Rc<Ctx>) {
     files::pick(
         ctx,
         "Restore backup",
-        ("OpenBilling backup", &[FILE_EXTENSION]),
+        ("OpenBill backup", &[FILE_EXTENSION]),
         confirm_restore,
     );
 }

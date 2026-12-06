@@ -142,7 +142,7 @@ component RecoveryKeyView inherits VerticalLayout {
     }
 
     Btn {
-        text: "Continue to OpenBilling";
+        text: "Continue to OpenBill";
         enabled: AuthState.key-saved;
         clicked => { Api.auth-continue(); }
     }
@@ -181,14 +181,14 @@ export component AuthScreen inherits Rectangle {
         return "Welcome back";
     };
     property <string> subtitle: {
-        if mode == "setup-pin" { return "Choose a 6-digit PIN. You'll enter it each time you open OpenBilling on this device."; }
+        if mode == "setup-pin" { return "Choose a 6-digit PIN. You'll enter it each time you open OpenBill on this device."; }
         if mode == "setup-confirm" { return "Enter the same 6 digits again."; }
         if mode == "setup-key" { return "If you ever forget your PIN, this key lets you set a new one."; }
-        if mode == "reset-key" { return "Enter the recovery key you saved when you set up OpenBilling."; }
+        if mode == "reset-key" { return "Enter the recovery key you saved when you set up OpenBill."; }
         if mode == "reset-pin" { return "Recovery key accepted. Pick a new 6-digit PIN."; }
         if mode == "reset-confirm" { return "Enter the same 6 digits again."; }
         if mode == "reset-done" { return "Your old recovery key no longer works. Save this new one."; }
-        if mode == "setup-biometric" { return "Open OpenBilling with your fingerprint or face. Your PIN keeps working, and you can change this later in Settings."; }
+        if mode == "setup-biometric" { return "Open OpenBill with your fingerprint or face. Your PIN keeps working, and you can change this later in Settings."; }
         return AuthState.biometric-ready
             ? "Use your fingerprint or face, or enter your PIN."
             : "Enter your PIN to unlock your business data.";
@@ -223,7 +223,7 @@ export component AuthScreen inherits Rectangle {
                         }
                     }
                     Text {
-                        text: "OpenBilling";
+                        text: "OpenBill";
                         color: Theme.text;
                         font-size: 24px;
                         font-weight: 700;

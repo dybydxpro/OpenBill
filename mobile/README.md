@@ -1,4 +1,4 @@
-# OpenBilling mobile (Android and iOS)
+# OpenBill mobile (Android and iOS)
 
 The phone and tablet app runs the **same UI and business logic** as the
 desktop app (`../ui`, `../core`). This crate only contains the platform entry
@@ -7,7 +7,7 @@ points and the packaging files.
 | File | Purpose |
 |------|---------|
 | `src/lib.rs` | `android_main` (Android entry point) and `run()` shared by all platforms |
-| `launcher/` | Package `openbilling-mobile`: the iOS executable. On Windows, macOS or Linux it opens a phone-sized preview. Kept separate because cargo-apk can't package a binary |
+| `launcher/` | Package `OpenBill-mobile`: the iOS executable. On Windows, macOS or Linux it opens a phone-sized preview. Kept separate because cargo-apk can't package a binary |
 | `src/android.rs`, `src/android/*.rs` | Android storage access, the biometric prompt and the system file picker (JNI) |
 | `java/` | `BiometricBridge.java` and `FilePickerBridge.java`, compiled to a `.dex` by `build.rs` and loaded at runtime (`src/android/dex.rs`) |
 | `android/res` | Android launcher icons |
@@ -31,12 +31,12 @@ points and the packaging files.
     need "All files access": the first time, the app opens that Android
     setting. Until it is allowed, files go to and come from the app folder
     only.
-  - **iOS:** everything goes through the OpenBilling folder below.
+  - **iOS:** everything goes through the OpenBill folder below.
 
   | Platform | Database (private) | App folder (you can reach it) |
   |----------|--------------------|----------------------------------------|
-  | Android  | `Android/data/com.openbilling.app/files` | `Android/data/com.openbilling.app/files/OpenBilling` (open it with a USB connection or `adb pull`) |
-  | iOS      | `Library/Application Support/OpenBilling` | Files app → On My iPhone → OpenBilling |
+  | Android  | `Android/data/com.OpenBill.app/files` | `Android/data/com.OpenBill.app/files/OpenBill` (open it with a USB connection or `adb pull`) |
+  | iOS      | `Library/Application Support/OpenBill` | Files app → On My iPhone → OpenBill |
 
 - **Navigation:** on phone-width screens a bottom tab bar replaces the
   sidebar. It has five tabs (Home, Orders, Invoices, Clients, More), and More
@@ -63,8 +63,8 @@ points and the packaging files.
 ## Preview on a computer
 
 ```sh
-cargo run -p openbilling-mobile                   # phone-sized window, data in ./mobile-preview-data
-OPENBILLING_DATA_DIR=./demo-data cargo run -p openbilling-mobile
+cargo run -p OpenBill-mobile                   # phone-sized window, data in ./mobile-preview-data
+OpenBill_DATA_DIR=./demo-data cargo run -p OpenBill-mobile
 ```
 
 ## Android
@@ -165,7 +165,7 @@ different keys). Remove it first; this also deletes the app's data on the
 emulator:
 
 ```sh
-adb uninstall com.openbilling.app
+adb uninstall com.OpenBill.app
 ```
 
 To try biometric unlock on the emulator: set a screen lock (`adb shell
@@ -186,11 +186,11 @@ environment variables, so no key path or password ends up in git.
    passed through `apksigner.bat`, which mangles `%`, `^`, `&` and `!`.
 
    ```sh
-   keytool -genkeypair -keystore ~/.android/openbilling-release.keystore -storetype PKCS12 -alias openbilling -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBilling"
+   keytool -genkeypair -keystore ~/.android/OpenBill-release.keystore -storetype PKCS12 -alias OpenBill -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBill"
    ```
 
    ```powershell
-   keytool -genkeypair -keystore "$env:USERPROFILE\.android\openbilling-release.keystore" -storetype PKCS12 -alias openbilling -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBilling"
+   keytool -genkeypair -keystore "$env:USERPROFILE\.android\OpenBill-release.keystore" -storetype PKCS12 -alias OpenBill -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBill"
    ```
 
 2. Set **both** variables (cargo-apk refuses a release keystore without its
@@ -199,14 +199,14 @@ environment variables, so no key path or password ends up in git.
    Linux / macOS (add to your shell profile):
 
    ```sh
-   export CARGO_APK_RELEASE_KEYSTORE=$HOME/.android/openbilling-release.keystore
+   export CARGO_APK_RELEASE_KEYSTORE=$HOME/.android/OpenBill-release.keystore
    export CARGO_APK_RELEASE_KEYSTORE_PASSWORD=your-password
    ```
 
    Windows (PowerShell, persists for your user; then open a new terminal):
 
    ```powershell
-   [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE", "$env:USERPROFILE\.android\openbilling-release.keystore", "User")
+   [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE", "$env:USERPROFILE\.android\OpenBill-release.keystore", "User")
    [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE_PASSWORD", "your-password", "User")
    ```
 
@@ -235,7 +235,7 @@ keep the `target/` folder between builds. Debug builds are signed with
 `~/.android/debug.keystore`.
 
 If the app closes on start, read
-`adb shell cat /sdcard/Android/data/com.openbilling.app/files/crash.log`.
+`adb shell cat /sdcard/Android/data/com.OpenBill.app/files/crash.log`.
 
 ## iOS (requires a Mac with Xcode)
 
@@ -244,11 +244,11 @@ Not built or tested yet, because this needs macOS.
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
 brew install xcodegen
-cd mobile/ios && xcodegen generate && open OpenBilling.xcodeproj
+cd mobile/ios && xcodegen generate && open OpenBill.xcodeproj
 ```
 
 Select your team under *Signing & Capabilities*, then run on a simulator or a
-device. A post-compile script builds `openbilling-mobile` for the right Rust
+device. A post-compile script builds `OpenBill-mobile` for the right Rust
 target and uses it as the app executable.
 
 ## Next steps

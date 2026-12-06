@@ -1,4 +1,4 @@
-package com.openbilling.app;
+package com.OpenBill.app;
 
 import android.app.Activity;
 import android.app.Application;
@@ -39,7 +39,7 @@ public final class FilePickerBridge extends Fragment {
     static final int CANCELLED = 1;
     static final int ERROR = 2;
 
-    private static final String TAG = "openbilling.file-picker";
+    private static final String TAG = "OpenBill.file-picker";
     private static final int REQUEST = 1;
     /** Where Activity saves its fragments (Activity.FRAGMENTS_TAG). */
     private static final String FRAGMENTS_STATE = "android:fragments";
@@ -191,7 +191,7 @@ public final class FilePickerBridge extends Fragment {
                     finish(ERROR, message(t));
                 }
             }
-        }, "openbilling-file").start();
+        }, "OpenBill-file").start();
     }
 
     /** Copies the chosen file into the cache and returns the copy's path. */

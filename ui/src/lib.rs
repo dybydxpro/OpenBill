@@ -1,4 +1,4 @@
-//! OpenBilling user interface, shared by every platform.
+//! OpenBill user interface, shared by every platform.
 //!
 //! The Slint markup lives in `ui/`, and each `*_ui` module connects one area of
 //! it to `app-core`. Front-ends only build a [`Platform`] and call [`run`]:
