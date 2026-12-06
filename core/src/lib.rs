@@ -3,10 +3,15 @@
 //! functions with [`App::conn`].
 
 pub mod auth_service;
+pub mod backup_crypto;
+pub mod backup_schedule;
 pub mod backup_service;
 pub mod customer_service;
 pub mod db;
 pub mod error;
+pub mod google_auth;
+pub mod google_drive;
+mod http;
 pub mod invoice_service;
 pub mod item_service;
 pub mod logo_service;
@@ -76,6 +81,7 @@ impl App {
             .ok_or_else(|| CoreError::Validation("Restore needs an on-disk database.".into()))?;
         let staged = db_path.with_extension("db.restore-staging");
         let manifest = backup_service::extract_verified_db(backup_file, &staged)?;
+        let device_settings = device_settings(&self.conn)?;
 
         // Close the live connection so SQLite checkpoints and releases the WAL.
         let old = std::mem::replace(&mut self.conn, db::open_in_memory()?);
@@ -105,9 +111,29 @@ impl App {
         // and bring its schema up to date.
         self.conn = db::open(&db_path)?;
         template_service::default_id(&self.conn)?;
+        // This device's sign-ins, folders and schedule stay as they were.
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(&format!("DELETE FROM settings WHERE {}", db::DEVICE_SETTINGS_SQL), [])?;
+        for (key, value) in &device_settings {
+            db::set_setting(&tx, key, value)?;
+        }
+        tx.commit()?;
         swap.map(|_| manifest)
     }
 }
 
+fn device_settings(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare(&format!(
+        "SELECT key, value FROM settings WHERE {}",
+        db::DEVICE_SETTINGS_SQL
+    ))?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod backup_tests;
+#[cfg(test)]
+mod drive_tests;

@@ -36,6 +36,22 @@ pub struct Platform {
     pub biometrics: Option<Biometrics>,
     /// Android: the system file picker and "Save as" screen.
     pub system_files: Option<SystemFiles>,
+    /// Android: Google Drive access through the system (Google Play
+    /// services). Desktop builds sign in through the browser instead.
+    pub google: Option<GoogleAccess>,
+}
+
+/// Outcome of asking the system for a Google access token: the token, or a
+/// message (empty when the user cancelled).
+pub type GoogleTokenDone = Box<dyn FnOnce(Result<String, String>) + Send>;
+
+/// Google Drive access granted through the OS.
+pub struct GoogleAccess {
+    /// Gets an access token for the Drive "files this app created"
+    /// permission, then calls `done` once (on any thread). With
+    /// `interactive`, the system may show its account chooser and consent
+    /// screen; without, it fails instead of asking.
+    pub authorize: fn(interactive: bool, done: GoogleTokenDone),
 }
 
 /// Outcome of a system file dialog.
@@ -163,6 +179,7 @@ impl Platform {
             public_downloads: None,
             biometrics: None,
             system_files: None,
+            google: None,
         }
     }
 
@@ -500,6 +517,42 @@ pub fn choose_save(
     }
 }
 
+/// Lets the user choose a folder, then runs `action` with it. Desktop: the
+/// system folder dialog. Phones: the in-app browser in folder mode.
+pub fn choose_folder(
+    ctx: &Rc<Ctx>,
+    title: &str,
+    start: Option<&Path>,
+    action: impl FnOnce(&Rc<Ctx>, PathBuf) + 'static,
+) {
+    match &ctx.platform.files {
+        #[cfg(feature = "desktop")]
+        FileAccess::Native => {
+            let mut dialog = rfd::FileDialog::new().set_title(title);
+            if let Some(dir) = start.filter(|d| d.is_dir()) {
+                dialog = dialog.set_directory(dir);
+            }
+            if let Some(dir) = dialog.pick_folder() {
+                action(ctx, dir);
+            }
+        }
+        FileAccess::Folder(dir) => {
+            open_browser(ctx, dir, title, ("", &[]), true, start, Box::new(action));
+        }
+    }
+}
+
+/// Opens a web page in the default browser (desktop).
+pub fn open_url(url: &str) -> Result<(), String> {
+    #[cfg(feature = "desktop")]
+    return open::that_detached(url).map_err(|e| e.to_string());
+    #[cfg(not(feature = "desktop"))]
+    {
+        let _ = url;
+        Err("Opening web pages isn't supported here.".into())
+    }
+}
+
 /// Opens the in-app browser (phones). It starts in `start` when given and
 /// reachable, else in Download, else in the app folder.
 fn open_browser(
@@ -760,7 +813,7 @@ pub fn open_folder(ctx: &Ctx, path: &Path) {
     ctx.toast("info", path.display().to_string());
 }
 
-fn human_size(bytes: u64) -> String {
+pub(crate) fn human_size(bytes: u64) -> String {
     match bytes {
         b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / (1 << 20) as f64),
         b if b >= 1 << 10 => format!("{:.0} KB", b as f64 / (1 << 10) as f64),

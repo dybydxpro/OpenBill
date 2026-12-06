@@ -62,6 +62,7 @@ pub fn main(app: AndroidApp) {
         Some(downloads),
         biometrics,
         system_files,
+        None,
     ) {
         let _ = std::fs::write(data_dir.join("startup-error.log"), e.to_string());
     }

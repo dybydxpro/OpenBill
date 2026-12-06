@@ -65,6 +65,7 @@ fn shots() {
         public_downloads: None,
         biometrics: None,
         system_files: None,
+        google: None,
     };
     let app = app_core::App::open(&dir).unwrap();
     let ui = MainWindow::new().unwrap();

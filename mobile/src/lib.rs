@@ -9,7 +9,7 @@
 //! | Android  | app-private internal storage            | `Android/data/com.OpenBill.app/files/OpenBill` |
 //! | iOS      | `Library/Application Support/OpenBill` | `Documents/OpenBill` (Files app → On My iPhone → OpenBill) |
 
-use app_ui::{Biometrics, FileAccess, Platform, PublicDownloads, SystemFiles};
+use app_ui::{Biometrics, FileAccess, GoogleAccess, Platform, PublicDownloads, SystemFiles};
 use std::path::PathBuf;
 
 /// Opens the database in `data_dir` and runs the app until it exits.
@@ -18,6 +18,7 @@ use std::path::PathBuf;
 /// `biometrics` enables fingerprint / face unlock (Android).
 /// `system_files` is the OS file picker (Android): it picks logos and saves
 /// invoices where the user chooses.
+/// `google` is Google Drive access through the system (Android).
 pub fn run(
     data_dir: PathBuf,
     export_dir: PathBuf,
@@ -25,6 +26,7 @@ pub fn run(
     public_downloads: Option<PublicDownloads>,
     biometrics: Option<Biometrics>,
     system_files: Option<SystemFiles>,
+    google: Option<GoogleAccess>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let platform = Platform {
         data_dir,
@@ -34,6 +36,7 @@ pub fn run(
         public_downloads,
         biometrics,
         system_files,
+        google,
     };
     let app = app_core::App::open(&platform.data_dir)?;
     app_ui::run(platform, app)?;

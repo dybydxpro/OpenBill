@@ -1,18 +1,16 @@
-//! Backup & restore, PIN change and recovery key rotation.
+//! Appearance, PIN change and recovery key rotation. Backups live in
+//! `backup_ui`.
 
-use app_core::backup_service::{self, FILE_EXTENSION};
-use app_core::db::{get_setting, now_string, set_setting};
-use app_core::{auth_service, customer_service, invoice_service, order_service, template_service};
-use chrono::Local;
+use app_core::db::{get_setting, set_setting};
+use app_core::{
+    auth_service, customer_service, invoice_service, item_service, order_service, template_service,
+};
 use slint::{ComponentHandle, SharedString};
 use std::rc::Rc;
 
 use crate::ctx::Ctx;
-use crate::{Api, SettingsState, Theme, auth_ui, files};
+use crate::{Api, SettingsState, Theme, backup_ui, files};
 
-const LAST_BACKUP_KEY: &str = "backup.last";
-/// Folder the last backup was saved in (offered first next time).
-const BACKUP_FOLDER_KEY: &str = "backup.folder";
 const THEME_KEY: &str = "ui.theme";
 const THEME_MODES: [&str; 3] = ["system", "light", "dark"];
 
@@ -23,10 +21,6 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     api.on_set_theme(move |mode| set_theme(&c, &mode));
     let c = ctx.clone();
-    api.on_create_backup(move || create_backup(&c));
-    let c = ctx.clone();
-    api.on_restore_backup(move || restore_backup(&c));
-    let c = ctx.clone();
     api.on_change_pin(move || change_pin(&c));
     let c = ctx.clone();
     api.on_regenerate_key(move || regenerate_key(&c));
@@ -34,7 +28,7 @@ pub fn init(ctx: &Rc<Ctx>) {
     api.on_open_data_dir(move || files::open_folder(&c, &c.platform.data_dir));
 }
 
-pub fn refresh(ctx: &Rc<Ctx>) {
+pub fn refresh(ctx: &Ctx) {
     let ui_ = ctx.ui();
     let s = ui_.global::<SettingsState>();
     s.set_data_dir(ctx.platform.data_dir.display().to_string().into());
@@ -42,19 +36,24 @@ pub fn refresh(ctx: &Rc<Ctx>) {
         let customers = customer_service::list(c, "")?.len();
         let orders = order_service::list(c, &Default::default())?.len();
         let invoices = invoice_service::list(c, "")?.len();
+        let items = item_service::list(c, "")?.len();
         let templates = template_service::list(c)?.len();
         Ok(format!(
-            "{customers} customers · {orders} orders · {invoices} invoices · {templates} templates, stored in a local SQLite database."
+            "{customers} customers · {orders} orders · {invoices} invoices · {items} items · {templates} templates, stored in a local SQLite database."
         ))
     });
     s.set_stats(stats.unwrap_or_default().into());
     let last = ctx
-        .with_conn(|c| get_setting(c, LAST_BACKUP_KEY))
+        .with_conn(|c| get_setting(c, backup_ui::LAST_BACKUP_KEY))
         .ok()
         .flatten();
-    s.set_last_backup(last.unwrap_or_else(|| "Never".into()).into());
+    s.set_last_backup(
+        last.map(|t| backup_ui::nice_time(&t))
+            .unwrap_or_else(|| "Never".into())
+            .into(),
+    );
+    backup_ui::refresh(ctx);
 }
-
 /// Applies the saved appearance ("system" when nothing valid is stored).
 /// Settings are readable before sign-in, so the PIN screen is themed too.
 pub fn load_theme(ctx: &Ctx) {
@@ -91,87 +90,6 @@ pub fn clear_sensitive(ctx: &Ctx) {
     ] {
         set(&s, SharedString::new());
     }
-}
-
-/// Lets the user choose where the backup goes (on phones too), starting in
-/// the folder used last time.
-fn create_backup(ctx: &Rc<Ctx>) {
-    let name = format!(
-        "OpenBill-backup-{}.{FILE_EXTENSION}",
-        Local::now().format("%Y-%m-%d")
-    );
-    let last_folder = ctx
-        .with_conn(|c| get_setting(c, BACKUP_FOLDER_KEY))
-        .ok()
-        .flatten()
-        .map(std::path::PathBuf::from);
-    files::choose_save(
-        ctx,
-        "Save backup",
-        &name,
-        ("OpenBill backup", &[FILE_EXTENSION]),
-        last_folder.as_deref(),
-        write_backup,
-    );
-}
-
-fn write_backup(ctx: &Rc<Ctx>, path: std::path::PathBuf) {
-    if let Some(folder) = path.parent() {
-        let _ = ctx.with_conn(|c| {
-            set_setting(c, BACKUP_FOLDER_KEY, &folder.display().to_string())
-        });
-    }
-    match ctx.with_conn(|c| backup_service::create_backup(c, &path)) {
-        Ok(m) => {
-            let _ = ctx.with_conn(|c| set_setting(c, LAST_BACKUP_KEY, &now_string()));
-            ctx.success(format!(
-                "Backup saved to {}: {} orders, {} invoices, {} customers",
-                files::saved_label(ctx, &path),
-                m.orders,
-                m.invoices,
-                m.customers
-            ));
-            refresh(ctx);
-        }
-        Err(e) => ctx.fail(&e),
-    }
-}
-
-fn restore_backup(ctx: &Rc<Ctx>) {
-    files::pick(
-        ctx,
-        "Restore backup",
-        ("OpenBill backup", &[FILE_EXTENSION]),
-        confirm_restore,
-    );
-}
-
-fn confirm_restore(ctx: &Rc<Ctx>, path: std::path::PathBuf) {
-    let manifest = match backup_service::inspect_backup(&path) {
-        Ok(m) => m,
-        Err(e) => return ctx.fail(&e),
-    };
-    let message = format!(
-        "Backup from {} with {} customers, {} orders and {} invoices.\n\nAll current data will be replaced, including your PIN and recovery key. You'll sign in with the PIN that was active when this backup was made.",
-        manifest.created_at, manifest.customers, manifest.orders, manifest.invoices
-    );
-    ctx.confirm(
-        "Restore this backup?",
-        &message,
-        "Replace my data",
-        true,
-        move |c| {
-            let result = c.app.borrow_mut().restore_backup(&path);
-            match result {
-                Ok(_) => {
-                    load_theme(c);
-                    auth_ui::lock(c);
-                    c.success("Backup restored. Sign in with the backup's PIN.");
-                }
-                Err(e) => c.fail(&e),
-            }
-        },
-    );
 }
 
 fn change_pin(ctx: &Rc<Ctx>) {

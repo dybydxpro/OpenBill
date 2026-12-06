@@ -95,6 +95,9 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         ui.global::<Api>().invoke_confirm_cancelled();
         return true;
     }
+    if crate::backup_ui::close_dialog(ctx) {
+        return true;
+    }
     if ui.global::<FilePicker>().get_visible() {
         // Back steps out of a folder first, then closes the browser.
         if !crate::files::pick_up(ctx) {

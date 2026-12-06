@@ -1,8 +1,104 @@
 import { Theme, Icons } from "../theme.slint";
-import { Api, AppState, SettingsState } from "../globals.slint";
+import { Api, AppState, SettingsState, BackupState } from "../globals.slint";
 import {
-    Btn, Card, Chip, Toggle, Field, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner, Icon, Label, Divider
+    Btn, Card, Chip, Toggle, Field, PageHeader, PageScroll, SectionTitle, ErrorBanner, InfoBanner, Icon, Label, Divider, Modal
 } from "../components/widgets.slint";
+
+// Backups in the "OpenBill Backups" folder on Google Drive; picking one
+// restores it.
+export component DriveRestoreDialog inherits Modal {
+    title: "Restore from Google Drive";
+    sub: "Backups in the “OpenBill Backups” folder, newest first. Restoring replaces all current data.";
+    card-width: 520px;
+    close => { Api.drive-list-close(); }
+
+    if BackupState.drive-list-loading: Text {
+        text: "Loading your backups…";
+        color: Theme.text-muted;
+    }
+    if !BackupState.drive-list-loading && BackupState.drive-backups.length == 0: Text {
+        text: "There are no backups on Google Drive yet.";
+        color: Theme.text-muted;
+        wrap: word-wrap;
+    }
+    if BackupState.drive-backups.length > 0: Flickable {
+        height: min(360px, list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            width: parent.width;
+            for f[i] in BackupState.drive-backups: Rectangle {
+                height: 58px;
+                border-radius: Theme.radius-sm;
+                background: ta.pressed ? Theme.primary-soft-2 : (ta.has-hover ? Theme.primary-soft : transparent);
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { Api.drive-restore-pick(i); }
+                }
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 36px;
+                            height: 36px;
+                            border-radius: 8px;
+                            background: Theme.primary-soft;
+                            Icon { source: Icons.backup; colorize: Theme.link; size: 18px; }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: f.name; color: Theme.text; font-weight: 600; overflow: elide; }
+                        Text { text: f.detail; color: Theme.text-muted; font-size: Theme.font-xs; }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        Btn {
+            text: "Cancel";
+            kind: "secondary";
+            clicked => { Api.drive-list-close(); }
+        }
+    }
+}
+
+// Asks for the password of an encrypted backup before restoring it.
+export component UnlockBackupDialog inherits Modal {
+    title: "Enter the backup password";
+    sub: BackupState.unlock-info;
+    card-width: 460px;
+    close => { Api.backup-unlock-cancel(); }
+
+    if BackupState.unlock-error != "": ErrorBanner { text: BackupState.unlock-error; }
+    Field {
+        label: "Backup password";
+        input-type: password;
+        text <=> BackupState.unlock-password;
+        accepted => { Api.backup-unlock(); }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn {
+            text: "Cancel";
+            kind: "secondary";
+            clicked => { Api.backup-unlock-cancel(); }
+        }
+        Btn {
+            text: BackupState.unlock-working ? "Checking…" : "Continue";
+            icon: Icons.lock;
+            enabled: !BackupState.unlock-working;
+            clicked => { Api.backup-unlock(); }
+        }
+    }
+}
 
 component SettingRow inherits HorizontalLayout {
     in property <image> icon;
@@ -47,7 +143,7 @@ export component SettingsPage inherits PageScroll {
         SettingRow {
             icon: Icons.download;
             title: "Create a backup";
-            body: "Saves everything — customers, orders, invoices with all versions, templates and settings — into a single .obbackup file.";
+            body: "Saves everything — customers, orders, invoices with all versions, items and stock, templates and settings — into a single .obbackup file.";
             VerticalLayout {
                 alignment: center;
                 Btn {
@@ -72,9 +168,12 @@ export component SettingsPage inherits PageScroll {
                 }
             }
         }
-        InfoBanner {
+        if !BackupState.has-password: InfoBanner {
             tone: "warn";
-            text: "Backup files are not encrypted. Keep them somewhere private, such as an encrypted drive or a trusted cloud folder.";
+            text: "Backups aren't encrypted yet: anyone with the file can read it. Set a backup password below to encrypt every backup.";
+        }
+        if BackupState.has-password: InfoBanner {
+            text: "Backups are encrypted with your backup password.";
         }
         if AppState.mobile: InfoBanner {
             text: "Backups, invoices and exports are saved in the OpenBill folder below. To restore or import, copy the file into that folder first.";
@@ -84,6 +183,273 @@ export component SettingsPage inherits PageScroll {
             font-size: Theme.font-xs;
             color: Theme.text-muted;
             wrap: char-wrap;
+        }
+    }
+
+    Card {
+        SectionTitle {
+            text: "Backup password";
+            sub: BackupState.has-password
+                ? BackupState.password-info
+                : "Encrypts every backup, so only someone with this password can open it. Needed for Google Drive.";
+        }
+        if BackupState.password-error != "": ErrorBanner { text: BackupState.password-error; }
+        if !BackupState.password-editing: HorizontalLayout {
+            alignment: start;
+            Btn {
+                text: BackupState.has-password ? "Change password" : "Set backup password";
+                icon: Icons.key;
+                kind: BackupState.has-password ? "secondary" : "primary";
+                clicked => { Api.backup-password-edit(true); }
+            }
+        }
+        if BackupState.password-editing: VerticalLayout {
+            spacing: 12px;
+            if !Theme.compact: HorizontalLayout {
+                spacing: 12px;
+                Field { label: "Backup password"; input-type: password; text <=> BackupState.new-password; }
+                Field {
+                    label: "Confirm password";
+                    input-type: password;
+                    text <=> BackupState.confirm-password;
+                    accepted => { Api.backup-password-save(); }
+                }
+            }
+            if Theme.compact: VerticalLayout {
+                spacing: 12px;
+                Field { label: "Backup password"; input-type: password; text <=> BackupState.new-password; }
+                Field { label: "Confirm password"; input-type: password; text <=> BackupState.confirm-password; }
+            }
+            InfoBanner {
+                tone: "warn";
+                text: "Write this password down and keep it safe. If it's lost, encrypted backups can't be opened by you or anyone else. Backups made before a change still need the password they were made with.";
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Btn {
+                    text: "Cancel";
+                    kind: "secondary";
+                    clicked => { Api.backup-password-edit(false); }
+                }
+                Btn {
+                    text: BackupState.password-saving ? "Saving…" : "Save password";
+                    icon: Icons.lock;
+                    enabled: !BackupState.password-saving;
+                    clicked => { Api.backup-password-save(); }
+                }
+            }
+        }
+    }
+
+    Card {
+        SectionTitle {
+            text: "Automatic backups";
+            sub: "Run while OpenBill is open. If one was missed, it runs the next time you open the app. Nothing is saved when nothing changed.";
+        }
+        Flickable {
+            height: freq.preferred-height;
+            content-width: freq.preferred-width;
+            interactive: freq.preferred-width > self.width;
+            freq := HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for opt in [
+                    { key: "off", label: "Off" },
+                    { key: "hourly", label: "Hourly" },
+                    { key: "6h", label: "Every 6 hours" },
+                    { key: "daily", label: "Daily" },
+                    { key: "weekly", label: "Weekly" },
+                    { key: "monthly", label: "Monthly" },
+                ]: Chip {
+                    text: opt.label;
+                    active: BackupState.frequency == opt.key;
+                    accessible-role: radio-button;
+                    accessible-label: "Automatic backups: " + opt.label;
+                    accessible-checked: self.active;
+                    clicked => { Api.schedule-frequency(opt.key); }
+                }
+            }
+        }
+        if BackupState.frequency != "off": VerticalLayout {
+            spacing: 14px;
+            SettingRow {
+                icon: Icons.folder;
+                title: "Save to a folder";
+                body: BackupState.folder != ""
+                    ? BackupState.folder
+                    : "Choose a folder. A folder synced by OneDrive, Dropbox or Google Drive for desktop works too.";
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        checked <=> BackupState.to-folder;
+                        label: "Save automatic backups to a folder";
+                        toggled => { Api.schedule-to-folder(self.checked); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                padding-left: Theme.compact ? 0px : 54px;
+                Btn {
+                    text: "Choose folder…";
+                    icon: Icons.folder;
+                    kind: "secondary";
+                    small: true;
+                    clicked => { Api.schedule-choose-folder(); }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                    text: BackupState.folder-status;
+                    color: BackupState.folder-failed ? Theme.danger : Theme.text-muted;
+                    font-size: Theme.font-sm;
+                    wrap: word-wrap;
+                }
+            }
+            Divider { }
+            SettingRow {
+                icon: Icons.upload;
+                title: "Upload to Google Drive";
+                body: !BackupState.drive-connected
+                    ? "Connect Google Drive below first."
+                    : !BackupState.has-password
+                        ? "Set a backup password first: only encrypted backups are uploaded."
+                        : "Encrypted backups go to the “OpenBill Backups” folder in " + BackupState.drive-account + ".";
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        checked <=> BackupState.to-drive;
+                        enabled: (BackupState.drive-connected && BackupState.has-password) || BackupState.to-drive;
+                        label: "Upload automatic backups to Google Drive";
+                        toggled => { Api.schedule-to-drive(self.checked); }
+                    }
+                }
+            }
+            if BackupState.drive-status != "": Text {
+                x: Theme.compact ? 0px : 54px;
+                width: parent.width - self.x;
+                text: BackupState.drive-status;
+                color: BackupState.drive-failed ? Theme.danger : Theme.text-muted;
+                font-size: Theme.font-sm;
+                wrap: word-wrap;
+            }
+            Divider { }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    vertical-alignment: center;
+                    text: "Keep the latest";
+                    color: Theme.text;
+                }
+                for n in [5, 10, 30, 90]: Chip {
+                    text: n;
+                    active: BackupState.keep == n;
+                    accessible-role: radio-button;
+                    accessible-label: "Keep the latest " + n + " automatic backups";
+                    accessible-checked: self.active;
+                    clicked => { Api.schedule-keep(n); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if !Theme.compact: Btn {
+                    text: "Back up now";
+                    icon: Icons.refresh;
+                    kind: "secondary";
+                    enabled: !BackupState.busy;
+                    clicked => { Api.schedule-run-now(); }
+                }
+            }
+            if Theme.compact: HorizontalLayout {
+                alignment: end;
+                Btn {
+                    text: "Back up now";
+                    icon: Icons.refresh;
+                    kind: "secondary";
+                    enabled: !BackupState.busy;
+                    clicked => { Api.schedule-run-now(); }
+                }
+            }
+        }
+        if BackupState.busy: InfoBanner { text: BackupState.busy-text; }
+    }
+
+    Card {
+        SectionTitle {
+            text: "Google Drive";
+            sub: "Keep encrypted backups in your own Google Drive.";
+        }
+        if !BackupState.drive-available: InfoBanner {
+            text: BackupState.drive-unavailable-reason;
+        }
+        if BackupState.drive-available && !BackupState.drive-connected && !BackupState.connecting: VerticalLayout {
+            spacing: 14px;
+            Text {
+                text: "OpenBill only gets access to the files it creates; it can't see anything else in your Drive. Backups are encrypted on this device before they're uploaded, and they go straight to Google, with no OpenBill server in between.";
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Btn {
+                    text: "Connect Google Drive";
+                    icon: Icons.open;
+                    clicked => { Api.drive-connect(); }
+                }
+            }
+        }
+        if BackupState.connecting: HorizontalLayout {
+            spacing: 12px;
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: AppState.mobile
+                    ? "Finish signing in to Google…"
+                    : "Finish signing in to Google in your browser, then come back here.";
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+            Btn {
+                text: "Cancel";
+                kind: "secondary";
+                clicked => { Api.drive-cancel-connect(); }
+            }
+        }
+        if BackupState.drive-connected: VerticalLayout {
+            spacing: 14px;
+            SettingRow {
+                icon: Icons.shield;
+                title: "Connected";
+                body: BackupState.drive-account;
+            }
+            Flickable {
+                height: drive-actions.preferred-height;
+                content-width: drive-actions.preferred-width;
+                interactive: drive-actions.preferred-width > self.width;
+                drive-actions := HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn {
+                        text: "Back up to Drive now";
+                        icon: Icons.upload;
+                        enabled: !BackupState.busy;
+                        clicked => { Api.drive-backup-now(); }
+                    }
+                    Btn {
+                        text: "Restore from Drive…";
+                        icon: Icons.download;
+                        kind: "secondary";
+                        enabled: !BackupState.busy;
+                        clicked => { Api.drive-restore(); }
+                    }
+                    Btn {
+                        text: "Disconnect";
+                        icon: Icons.close;
+                        kind: "ghost";
+                        enabled: !BackupState.busy;
+                        clicked => { Api.drive-disconnect(); }
+                    }
+                }
+            }
         }
     }
 

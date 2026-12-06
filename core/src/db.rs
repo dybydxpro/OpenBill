@@ -5,7 +5,16 @@ use crate::error::Result;
 
 /// Schema version written to `PRAGMA user_version`. Bump it and append a step
 /// to `MIGRATIONS` whenever the schema changes; never edit an old step.
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
+
+/// Settings that belong to one device (sign-ins, folders, schedules). They are
+/// left out of backups, and a restore keeps this device's own.
+pub fn is_device_setting(key: &str) -> bool {
+    key.starts_with("device.") || key.starts_with("folder.")
+}
+
+/// SQL condition matching [`is_device_setting`] keys.
+pub const DEVICE_SETTINGS_SQL: &str = "(key LIKE 'device.%' OR key LIKE 'folder.%')";
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -114,6 +123,10 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE order_items ADD COLUMN batch_id INTEGER REFERENCES item_batches(id);
     CREATE INDEX idx_order_items_item ON order_items(item_id);
     CREATE INDEX idx_order_items_batch ON order_items(batch_id);
+    "#,
+    // v3: per-device backup settings move under `device.`
+    r#"
+    UPDATE OR REPLACE settings SET key = 'device.' || key WHERE key IN ('backup.last', 'backup.folder');
     "#,
 ];
 

@@ -482,6 +482,25 @@ export global Api {
     callback open-data-dir();
     // Appearance: "system", "light" or "dark". Saves the choice and applies it.
     callback set-theme(string);
+
+    // Backup password, schedule and Google Drive (see BackupState)
+    callback backup-password-edit(bool);       // open / close the password form
+    callback backup-password-save();
+    callback schedule-frequency(string);
+    callback schedule-to-folder(bool);
+    callback schedule-choose-folder();
+    callback schedule-to-drive(bool);
+    callback schedule-keep(int);
+    callback schedule-run-now();
+    callback drive-connect();
+    callback drive-cancel-connect();
+    callback drive-disconnect();
+    callback drive-backup-now();
+    callback drive-restore();                  // opens the list of Drive backups
+    callback drive-restore-pick(int);
+    callback drive-list-close();
+    callback backup-unlock();                  // password prompt: Continue
+    callback backup-unlock-cancel();
 }
 
 // Plumbing shared by every form field (see Field in widgets.slint):
@@ -576,4 +595,58 @@ export global InvoiceDoc {
     in-out property <string> terms;
     in-out property <string> footer-note;
     in-out property <string> file-name;
+}
+
+// One backup in the "OpenBill Backups" folder on Google Drive.
+export struct DriveBackupRow {
+    name: string,
+    detail: string,   // "7 Dec 2026, 15:30 · 2.4 MB · automatic"
+}
+
+// Backup password, automatic backups and Google Drive (Backup & settings).
+export global BackupState {
+    // Backup password. Once set, every backup is encrypted with it.
+    in-out property <bool> has-password;
+    in-out property <string> password-info;
+    in-out property <bool> password-editing;
+    in-out property <string> new-password;
+    in-out property <string> confirm-password;
+    in-out property <string> password-error;
+    in-out property <bool> password-saving;
+
+    // Automatic backups: "off", "hourly", "6h", "daily", "weekly" or "monthly".
+    in-out property <string> frequency: "off";
+    in-out property <bool> to-folder;
+    in-out property <string> folder;
+    in-out property <bool> to-drive;
+    in-out property <int> keep: 10;
+    // One line per destination: last backup, next one, or the last error.
+    in-out property <string> folder-status;
+    in-out property <string> drive-status;
+    in-out property <bool> folder-failed;
+    in-out property <bool> drive-failed;
+
+    // Google Drive: possible in this build / connected and as whom.
+    in-out property <bool> drive-available;
+    in-out property <string> drive-unavailable-reason;
+    in-out property <bool> drive-connected;
+    in-out property <string> drive-account;
+    // Waiting for the browser (desktop) or the system (Android) sign-in.
+    in-out property <bool> connecting;
+
+    // A backup, upload or download is running.
+    in-out property <bool> busy;
+    in-out property <string> busy-text;
+
+    // "Restore from Google Drive" list.
+    in-out property <bool> drive-list-visible;
+    in-out property <bool> drive-list-loading;
+    in-out property <[DriveBackupRow]> drive-backups;
+
+    // Password prompt for restoring an encrypted backup.
+    in-out property <bool> unlock-visible;
+    in-out property <string> unlock-info;
+    in-out property <string> unlock-password;
+    in-out property <string> unlock-error;
+    in-out property <bool> unlock-working;
 }

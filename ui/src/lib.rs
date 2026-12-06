@@ -10,6 +10,7 @@
 //! ```
 
 mod auth_ui;
+mod backup_ui;
 mod biometric_ui;
 mod convert;
 mod ctx;
@@ -27,7 +28,7 @@ mod settings_ui;
 mod templates_ui;
 
 pub use files::{
-    BiometricDone, BiometricResult, Biometrics, FileAccess, Platform, PublicDownloads,
+    BiometricDone, BiometricResult, Biometrics, FileAccess, GoogleAccess, GoogleTokenDone, Platform, PublicDownloads,
     SystemFileDone, SystemFileResult, SystemFiles,
 };
 
@@ -56,9 +57,13 @@ pub fn run(platform: Platform, app: app_core::App) -> Result<(), slint::Platform
     templates_ui::init(&ctx);
     reports_ui::init(&ctx);
     settings_ui::init(&ctx);
+    backup_ui::init(&ctx);
     biometric_ui::init(&ctx);
     // At start; `auth_ui::show_auth` does the same after every lock.
     biometric_ui::prompt_soon(&ctx);
 
     ui.run()
 }
+
+#[cfg(test)]
+mod backup_shots;

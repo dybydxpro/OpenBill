@@ -43,6 +43,10 @@ pub enum CoreError {
 
     #[error("Security error: {0}")]
     Crypto(String),
+
+    /// Talking to an online service failed; the text is for end users.
+    #[error("{0}")]
+    Network(String),
 }
 
 pub type Result<T> = std::result::Result<T, CoreError>;
