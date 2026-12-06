@@ -25,6 +25,17 @@ device.
   immutable snapshot of the order, customer and template. Editing the order
   and generating again creates v2, v3 and so on. Every version can be
   re-downloaded and produces an identical PDF.
+- **Items and batch stock.** A catalogue of the items you sell, each with an
+  optional picture, code, unit and default price. Stock is recorded as
+  batches (one per delivery: batch number, received and expiry dates, cost
+  and selling price, quantity). An order line can be picked from the
+  catalogue; it sells from the batch that expires first unless you choose
+  another. Confirmed and paid orders use stock, and an order can't take more
+  than a batch has left. Drafts and cancelled orders don't use stock, so
+  cancelling an order gives its stock back.
+- **Find clients by name or phone.** On the Customers page and in the order
+  form. Phone numbers match however they were typed (`0771234567` finds
+  `+94 77 123-4567`).
 - **Dashboard, listings and reports.** Sales, outstanding and overdue totals,
   a 6-month sales chart, and searchable order, invoice and customer lists.
   Reports can be filtered by date range, status and customer, and exported
@@ -40,7 +51,7 @@ device.
 
 | Crate      | Purpose |
 |------------|---------|
-| `core/`    | All business logic, with no UI code: `auth`, `templates`, `customers`, `orders`, `invoices`, `pdf`, `reports`, `backup`. Front-ends hold an `app_core::App` and call these modules. |
+| `core/`    | All business logic, with no UI code: `auth`, `templates`, `customers`, `items`, `orders`, `invoices`, `pdf`, `reports`, `backup`. Front-ends hold an `app_core::App` and call these modules. |
 | `ui/`      | The Slint UI (`ui/ui/`) and the Rust controllers that connect it to `core` (`ui/src/*_ui.rs`), shared by every platform. `files.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile (Android uses its system picker for logos and invoice PDFs). |
 | `desktop/` | Windows, macOS and Linux launcher (`cargo run -p open-billing`). |
 | `mobile/`  | Android and iOS entry points and packaging. See [mobile/README.md](mobile/README.md). |

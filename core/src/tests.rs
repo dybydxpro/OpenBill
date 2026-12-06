@@ -32,11 +32,13 @@ fn order_input(customer_id: i64, date: &str) -> OrderInput {
                 description: "Widget".into(),
                 quantity: 2.0,
                 unit_price_cents: 1500,
+                ..Default::default()
             },
             OrderItem {
                 description: "Setup".into(),
                 quantity: 1.0,
                 unit_price_cents: 2000,
+                ..Default::default()
             },
         ],
     }
@@ -226,6 +228,7 @@ fn many_items_paginate() {
             description: format!("Item number {i} with a fairly long description that needs wrapping onto a second line"),
             quantity: 1.0,
             unit_price_cents: 100,
+            ..Default::default()
         })
         .collect();
     let id = order_service::create(c, &input).unwrap();
@@ -395,4 +398,229 @@ fn template_form_reports_every_field() {
         field_keys(t.validate()),
         ["name", "business-name", "prefix", "accent"]
     );
+}
+
+#[test]
+fn customers_are_found_by_phone_however_it_was_written() {
+    let app = App::open_in_memory().unwrap();
+    let c = app.conn();
+    customer_service::create(
+        c,
+        &CustomerInput {
+            name: "Nimal Perera".into(),
+            phone: "+94 77 123-4567".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    customer(&app, "Zara");
+    for search in ["nimal", "0771234567", "77 1234", "+94771234567", "123-4567"] {
+        let found = customer_service::list(c, search).unwrap();
+        assert_eq!(found.len(), 1, "search {search:?}");
+        assert_eq!(found[0].name, "Nimal Perera");
+    }
+    assert_eq!(customer_service::list(c, "999").unwrap().len(), 0);
+}
+
+mod items {
+    use super::*;
+    use crate::item_service::{self, BatchInput, ItemInput};
+
+    fn item(app: &App, name: &str) -> i64 {
+        item_service::create(
+            app.conn(),
+            &ItemInput {
+                name: name.into(),
+                price_cents: 500,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    }
+
+    fn batch(app: &App, item_id: i64, no: &str, received: &str, expiry: &str, qty: f64) -> i64 {
+        item_service::add_batch(
+            app.conn(),
+            item_id,
+            &BatchInput {
+                batch_no: no.into(),
+                received_date: received.into(),
+                expiry_date: expiry.into(),
+                cost_cents: 300,
+                price_cents: 550,
+                quantity: qty,
+            },
+        )
+        .unwrap()
+    }
+
+    fn order_with(app: &App, item_id: i64, batch_id: i64, qty: f64, status: OrderStatus) -> Result<i64> {
+        let cust = customer(app, "Asha");
+        let mut input = order_input(cust, "2026-03-10");
+        input.status = status;
+        input.items = vec![OrderItem {
+            description: "Flour".into(),
+            quantity: qty,
+            unit_price_cents: 550,
+            item_id: Some(item_id),
+            batch_id: Some(batch_id),
+        }];
+        order_service::create(app.conn(), &input)
+    }
+
+    #[test]
+    fn item_crud_with_optional_picture_and_unique_code() {
+        let app = App::open_in_memory().unwrap();
+        let c = app.conn();
+        assert_eq!(
+            field_keys(item_service::create(c, &ItemInput::default())),
+            ["name"]
+        );
+        let png = {
+            let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([1, 2, 3, 255]));
+            let mut out = Vec::new();
+            image::DynamicImage::ImageRgba8(img)
+                .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+                .unwrap();
+            out
+        };
+        let picture = logo_service::from_file_bytes(&png).unwrap();
+        let with = item_service::create(
+            c,
+            &ItemInput {
+                name: "Flour".into(),
+                sku: "FL-1".into(),
+                image: picture.clone(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let without = item(&app, "Sugar");
+        assert_eq!(item_service::get(c, with).unwrap().image, picture);
+        assert!(item_service::get(c, without).unwrap().image.is_empty());
+
+        let dup = ItemInput {
+            name: "Other".into(),
+            sku: "fl-1".into(),
+            ..Default::default()
+        };
+        assert_eq!(field_keys(item_service::create(c, &dup)), ["sku"]);
+        assert_eq!(item_service::list(c, "fl-").unwrap().len(), 1);
+        assert_eq!(item_service::list(c, "").unwrap().len(), 2);
+        item_service::delete(c, without).unwrap();
+        assert_eq!(item_service::list(c, "").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn batches_sell_earliest_expiry_first() {
+        let app = App::open_in_memory().unwrap();
+        let c = app.conn();
+        let id = item(&app, "Flour");
+        let none = batch(&app, id, "", "2026-01-01", "", 5.0);
+        let late = batch(&app, id, "L", "2026-01-01", "2026-09-01", 5.0);
+        let early = batch(&app, id, "E", "2026-02-01", "2026-06-01", 5.0);
+        let list = item_service::batches(c, id, None).unwrap();
+        assert_eq!(
+            list.iter().map(|b| b.id).collect::<Vec<_>>(),
+            [early, late, none]
+        );
+        assert_eq!(list[2].batch_no, "B-0001", "blank numbers are assigned");
+        assert_eq!(
+            item_service::default_batch(&list, "2026-03-01").unwrap().id,
+            early
+        );
+        // Once the early batch has expired, the next one is offered.
+        assert_eq!(
+            item_service::default_batch(&list, "2026-07-01").unwrap().id,
+            late
+        );
+        assert_eq!(item_service::get(c, id).unwrap().stock, 15.0);
+    }
+
+    #[test]
+    fn confirmed_orders_take_stock_and_give_it_back() {
+        let app = App::open_in_memory().unwrap();
+        let c = app.conn();
+        let id = item(&app, "Flour");
+        let b = batch(&app, id, "A", "2026-01-01", "", 10.0);
+
+        // Drafts don't use stock, even beyond what's there.
+        let draft = order_with(&app, id, b, 50.0, OrderStatus::Draft).unwrap();
+        assert_eq!(item_service::get(c, id).unwrap().stock, 10.0);
+        let err = order_service::set_status(c, draft, OrderStatus::Confirmed).unwrap_err();
+        assert!(err.to_string().contains("Only 10 left in batch A"), "{err}");
+
+        let sold = order_with(&app, id, b, 4.0, OrderStatus::Confirmed).unwrap();
+        assert_eq!(item_service::get(c, id).unwrap().stock, 6.0);
+        assert_eq!(
+            field_keys(order_with(&app, id, b, 7.0, OrderStatus::Paid)),
+            ["item-0-quantity"]
+        );
+
+        // Editing the order doesn't count its own lines twice.
+        let mut input = order_service::get(c, sold).unwrap().to_input();
+        input.items[0].quantity = 10.0;
+        order_service::update(c, sold, &input).unwrap();
+        assert_eq!(item_service::get(c, id).unwrap().stock, 0.0);
+
+        // The batch can't shrink below what orders use, nor be deleted.
+        let mut shrink = BatchInput {
+            received_date: "2026-01-01".into(),
+            quantity: 9.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            field_keys(item_service::update_batch(c, b, &shrink)),
+            ["quantity"]
+        );
+        shrink.quantity = 12.0;
+        item_service::update_batch(c, b, &shrink).unwrap();
+        assert!(item_service::delete_batch(c, b).is_err());
+        assert!(item_service::delete(c, id).is_err());
+
+        // Cancelling gives the stock back.
+        order_service::set_status(c, sold, OrderStatus::Cancelled).unwrap();
+        assert_eq!(item_service::get(c, id).unwrap().stock, 12.0);
+    }
+
+    #[test]
+    fn confirmed_lines_of_batched_items_need_a_batch() {
+        let app = App::open_in_memory().unwrap();
+        let id = item(&app, "Flour");
+        let other = item(&app, "Sugar");
+        let b = batch(&app, id, "A", "2026-01-01", "", 10.0);
+        let cust = customer(&app, "Asha");
+        let mut input = order_input(cust, "2026-03-10");
+        input.status = OrderStatus::Confirmed;
+        input.items = vec![
+            OrderItem {
+                description: "Flour".into(),
+                quantity: 1.0,
+                item_id: Some(id),
+                ..Default::default()
+            },
+            OrderItem {
+                description: "Sugar".into(),
+                quantity: 1.0,
+                item_id: Some(other),
+                batch_id: Some(b),
+                ..Default::default()
+            },
+        ];
+        assert_eq!(
+            field_keys(order_service::create(app.conn(), &input)),
+            ["item-0-batch", "item-1-batch"]
+        );
+    }
+
+    #[test]
+    fn old_invoice_snapshots_still_load() {
+        let item: OrderItem = serde_json::from_str(
+            r#"{"description":"A","quantity":1.0,"unit_price_cents":5}"#,
+        )
+        .unwrap();
+        assert_eq!(item.item_id, None);
+        let json = serde_json::to_string(&item).unwrap();
+        assert!(!json.contains("item_id"), "unlinked lines serialise as before");
+    }
 }

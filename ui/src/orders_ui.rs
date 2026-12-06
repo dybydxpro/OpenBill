@@ -6,12 +6,14 @@ use app_core::money::{
     parse_quantity,
 };
 use app_core::order_service::{self, OrderFilter, OrderInput, OrderItem, OrderStatus, compute_totals};
-use app_core::{FieldErrors, customer_service, invoice_service, pdf_service, template_service};
+use app_core::{
+    FieldErrors, customer_service, invoice_service, item_service, pdf_service, template_service,
+};
 use chrono::{Duration as Days, Local};
 use slint::{ComponentHandle, Model, SharedString};
 use std::rc::Rc;
 
-use crate::convert::{model, order_rows, strings, version_rows};
+use crate::convert::{batch_choice, model, order_rows, quantity_with_unit, strings, version_rows};
 use crate::ctx::{Ctx, ItemDraft, status_from_index, status_index};
 use crate::{Api, ItemRow, OrderForm, OrderView, OrdersState, files, forms, nav};
 
@@ -60,6 +62,12 @@ pub fn init(ctx: &Rc<Ctx>) {
     let c = ctx.clone();
     api.on_order_recalc(move || recalc(&c));
     api.on_order_customer_chosen(|_| {});
+    let c = ctx.clone();
+    api.on_order_customer_search(move || load_customer_choices(&c, None));
+    let c = ctx.clone();
+    api.on_order_item_chosen(move |row, choice| item_chosen(&c, row as usize, choice));
+    let c = ctx.clone();
+    api.on_order_batch_chosen(move |row, i| batch_chosen(&c, row as usize, i));
     let c = ctx.clone();
     api.on_order_template_chosen(move |i| template_chosen(&c, i));
     let c = ctx.clone();
@@ -136,13 +144,17 @@ pub fn show_for_customer(ctx: &Rc<Ctx>, name: &str) {
 // Editor
 // ---------------------------------------------------------------------------
 
-/// Refreshes the customer list in the order form, keeping or selecting `select_id`.
+/// Refreshes the customer list in the order form, keeping or selecting
+/// `select_id`. Only customers matching the search box (name or phone) are
+/// listed, plus the chosen one; a search that finds exactly one customer
+/// chooses it.
 pub fn load_customer_choices(ctx: &Ctx, select_id: Option<i64>) {
-    let list = ctx
-        .with_conn(|c| customer_service::list(c, ""))
-        .unwrap_or_default();
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
+    let search = form.get_customer_search().to_string();
+    let mut list = ctx
+        .with_conn(|c| customer_service::list(c, &search))
+        .unwrap_or_default();
     let current = select_id.or_else(|| {
         let idx = form.get_customer_index();
         ctx.customer_ids
@@ -151,8 +163,23 @@ pub fn load_customer_choices(ctx: &Ctx, select_id: Option<i64>) {
             .copied()
             .filter(|_| idx >= 0)
     });
+    if let Some(id) = current
+        && !list.iter().any(|c| c.id == id)
+        && let Ok(chosen) = ctx.with_conn(|c| customer_service::get(c, id))
+    {
+        list.insert(0, chosen);
+    }
+    let current = current.or_else(|| {
+        (!search.trim().is_empty() && list.len() == 1).then(|| list[0].id)
+    });
     *ctx.customer_ids.borrow_mut() = list.iter().map(|c| c.id).collect();
-    form.set_customers(strings(list.iter().map(|c| c.name.clone())));
+    form.set_customers(strings(list.iter().map(|c| {
+        if c.phone.is_empty() {
+            c.name.clone()
+        } else {
+            format!("{} · {}", c.name, c.phone)
+        }
+    })));
     let index = current
         .and_then(|id| list.iter().position(|c| c.id == id))
         .map_or(-1, |i| i as i32);
@@ -182,7 +209,9 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
     };
 
     form.set_customer_index(-1);
+    form.set_customer_search(SharedString::new());
     load_customer_choices(ctx, order.as_ref().map(|o| o.customer_id));
+    load_item_choices(ctx);
 
     let template_id = order.as_ref().and_then(|o| o.template_id);
     let t_index = template_id
@@ -226,6 +255,9 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
                     description: i.description.clone(),
                     quantity: format_quantity(i.quantity),
                     price: format_amount(i.unit_price_cents).replace(',', ""),
+                    item_id: i.item_id,
+                    batch_id: i.batch_id,
+                    batch_ids: Vec::new(),
                 })
                 .collect();
         }
@@ -247,15 +279,11 @@ fn open_editor(ctx: &Rc<Ctx>, id: Option<i64>) {
         }
     }
 
+    let order_id = draft.id;
     let rows: Vec<ItemRow> = draft
         .items
-        .iter()
-        .map(|d| ItemRow {
-            description: d.description.as_str().into(),
-            quantity: d.quantity.as_str().into(),
-            price: d.price.as_str().into(),
-            amount: SharedString::new(),
-        })
+        .iter_mut()
+        .map(|d| line_row(ctx, d, order_id))
         .collect();
     drop(draft);
     ctx.items_model.set_vec(rows);
@@ -280,6 +308,134 @@ fn item_edited(ctx: &Rc<Ctx>, index: usize, field: &str, value: &str) {
     recalc(ctx);
 }
 
+/// Refreshes the order form's item drop-down: "Type it in", then the catalogue.
+fn load_item_choices(ctx: &Ctx) {
+    let list = ctx
+        .with_conn(|c| item_service::list(c, ""))
+        .unwrap_or_default();
+    *ctx.item_choice_ids.borrow_mut() = list.iter().map(|i| i.id).collect();
+    let labels = std::iter::once("Type it in".to_string()).chain(list.iter().map(|i| {
+        if i.sku.is_empty() {
+            i.name.clone()
+        } else {
+            format!("{} ({})", i.name, i.sku)
+        }
+    }));
+    ctx.ui().global::<OrderForm>().set_item_choices(strings(labels));
+}
+
+/// The row on screen for a line. Loads the batches of its item into
+/// `d.batch_ids` (stock left as seen from `order_id`, the order being edited).
+fn line_row(ctx: &Ctx, d: &mut ItemDraft, order_id: Option<i64>) -> ItemRow {
+    let item = d
+        .item_id
+        .and_then(|id| ctx.with_conn(|c| item_service::get(c, id)).ok());
+    let batches = item
+        .as_ref()
+        .map(|i| {
+            ctx.with_conn(|c| item_service::batches(c, i.id, order_id))
+                .unwrap_or_default()
+        })
+        .unwrap_or_default();
+    d.batch_ids = batches.iter().map(|b| b.id).collect();
+    let unit = item.as_ref().map_or("", |i| i.unit.as_str());
+    let today = today_string();
+    let batch = d
+        .batch_id
+        .and_then(|id| batches.iter().find(|b| b.id == id));
+    let note = match (&item, batch) {
+        (_, Some(b)) if b.available() > 0.0 => format!(
+            "{} left in batch {}",
+            quantity_with_unit(b.available(), unit),
+            b.batch_no
+        ),
+        (_, Some(b)) => format!("Batch {} has none left", b.batch_no),
+        (Some(_), None) if !batches.is_empty() => "Choose a batch".to_string(),
+        (Some(_), None) => "Stock isn't tracked for this item".to_string(),
+        (None, _) => String::new(),
+    };
+    let item_index = d
+        .item_id
+        .and_then(|id| ctx.item_choice_ids.borrow().iter().position(|x| *x == id))
+        .map_or(0, |i| i as i32 + 1);
+    ItemRow {
+        description: d.description.as_str().into(),
+        quantity: d.quantity.as_str().into(),
+        price: d.price.as_str().into(),
+        amount: SharedString::new(),
+        item_index,
+        has_batches: !batches.is_empty(),
+        batch_choices: strings(batches.iter().map(|b| batch_choice(b, unit, &today))),
+        batch_index: batch
+            .and_then(|b| batches.iter().position(|x| x.id == b.id))
+            .map_or(-1, |i| i as i32),
+        note: note.into(),
+        pick: 0,
+    }
+}
+
+/// Shows a line that Rust just filled in: its inputs take the new values.
+fn replace_line(ctx: &Rc<Ctx>, row: usize, mut new: ItemRow) {
+    let Some(old) = ctx.items_model.row_data(row) else {
+        return;
+    };
+    new.pick = old.pick + 1;
+    new.amount = old.amount;
+    ctx.items_model.set_row_data(row, new);
+    forms::clear_prefix(ctx, &format!("order.item-{row}-"));
+    recalc(ctx);
+}
+
+/// A catalogue item was chosen for a line (`choice` 0: typed by hand). The
+/// line takes the item's name and the price of the batch to sell first.
+fn item_chosen(ctx: &Rc<Ctx>, row: usize, choice: i32) {
+    let item_id = usize::try_from(choice - 1)
+        .ok()
+        .and_then(|i| ctx.item_choice_ids.borrow().get(i).copied());
+    let item = item_id.and_then(|id| ctx.with_conn(|c| item_service::get(c, id)).ok());
+    let new = {
+        let mut draft = ctx.draft.borrow_mut();
+        let order_id = draft.id;
+        let Some(d) = draft.items.get_mut(row) else {
+            return;
+        };
+        d.item_id = item.as_ref().map(|i| i.id);
+        d.batch_id = None;
+        if let Some(item) = &item {
+            let batches = ctx
+                .with_conn(|c| item_service::batches(c, item.id, order_id))
+                .unwrap_or_default();
+            let first = item_service::default_batch(&batches, &today_string());
+            d.batch_id = first.map(|b| b.id);
+            d.description = item.name.clone();
+            let price = first.map_or(item.price_cents, |b| b.price_cents);
+            d.price = format_amount(price).replace(',', "");
+        }
+        line_row(ctx, d, order_id)
+    };
+    replace_line(ctx, row, new);
+}
+
+/// A batch was chosen for a line: it sells at that batch's price.
+fn batch_chosen(ctx: &Rc<Ctx>, row: usize, index: i32) {
+    let new = {
+        let mut draft = ctx.draft.borrow_mut();
+        let order_id = draft.id;
+        let Some(d) = draft.items.get_mut(row) else {
+            return;
+        };
+        let Some(id) = d.batch_ids.get(index.max(0) as usize).copied() else {
+            return;
+        };
+        d.batch_id = Some(id);
+        if let Ok(b) = ctx.with_conn(|c| item_service::get_batch(c, id, order_id)) {
+            d.price = format_amount(b.price_cents).replace(',', "");
+        }
+        line_row(ctx, d, order_id)
+    };
+    replace_line(ctx, row, new);
+}
+
 /// Lenient parse for live totals while typing.
 fn draft_items(ctx: &Ctx) -> Vec<OrderItem> {
     ctx.draft
@@ -290,6 +446,7 @@ fn draft_items(ctx: &Ctx) -> Vec<OrderItem> {
             description: d.description.clone(),
             quantity: parse_quantity(&d.quantity).unwrap_or(0.0),
             unit_price_cents: parse_money(&d.price).unwrap_or(0),
+            ..Default::default()
         })
         .collect()
 }
@@ -356,7 +513,8 @@ const FORM: &str = "order";
 
 /// Reads the editor. Every problem is reported against its field, with item
 /// keys numbered like the rows on screen (`item-<row>-quantity`).
-fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
+/// Also returns the screen row of each item in the input.
+fn build_input(ctx: &Ctx) -> app_core::Result<(OrderInput, Vec<usize>)> {
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
     let mut errors = FieldErrors::default();
@@ -380,7 +538,8 @@ fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
     let mut rows = Vec::new();
     let draft = ctx.draft.borrow();
     for (i, d) in draft.items.iter().enumerate() {
-        let blank = d.description.trim().is_empty() && d.price.trim().is_empty();
+        let blank =
+            d.description.trim().is_empty() && d.price.trim().is_empty() && d.item_id.is_none();
         if blank && draft.items.len() > 1 {
             continue; // ignore empty extra rows
         }
@@ -393,6 +552,8 @@ fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
             // the other checks going.
             quantity: quantity.unwrap_or(1.0),
             unit_price_cents: price.unwrap_or(0),
+            item_id: d.item_id,
+            batch_id: d.batch_id,
         });
     }
     drop(draft);
@@ -416,7 +577,7 @@ fn build_input(ctx: &Ctx) -> app_core::Result<OrderInput> {
         errors.extend_from(e, |key| screen_item_key(key, &rows));
     }
     errors.finish()?;
-    Ok(input)
+    Ok((input, rows))
 }
 
 /// Renumbers a core item key (`item-<n>-…`, counting the items sent) to the
@@ -434,10 +595,19 @@ fn save(ctx: &Rc<Ctx>) {
     let ui_ = ctx.ui();
     let form = ui_.global::<OrderForm>();
     let id = ctx.draft.borrow().id;
-    let result = build_input(ctx).and_then(|input| {
+    let result = build_input(ctx).and_then(|(input, rows)| {
         ctx.with_conn(|c| match id {
             Some(id) => order_service::update(c, id, &input).map(|_| id),
             None => order_service::create(c, &input),
+        })
+        // Stock problems are numbered by the items sent, like validate()'s.
+        .map_err(|e| match e {
+            app_core::CoreError::Fields(_) => {
+                let mut errors = FieldErrors::default();
+                errors.extend_from(e, |key| screen_item_key(key, &rows));
+                errors.finish().unwrap_err()
+            }
+            other => other,
         })
     });
     match result {
@@ -501,6 +671,13 @@ pub fn open_view(ctx: &Rc<Ctx>, id: i64) {
                 quantity: format_quantity(i.quantity).into(),
                 price: money(i.unit_price_cents).into(),
                 amount: money(i.line_total_cents()).into(),
+                note: i
+                    .batch_id
+                    .and_then(|b| ctx.with_conn(|c| item_service::get_batch(c, b, None)).ok())
+                    .map(|b| format!("Batch {}", b.batch_no))
+                    .unwrap_or_default()
+                    .into(),
+                ..Default::default()
             })
             .collect(),
     ));

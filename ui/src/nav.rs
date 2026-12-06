@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use crate::ctx::Ctx;
 use crate::{
-    Api, AppState, customers_ui, dashboard_ui, invoices_ui, orders_ui, reports_ui, settings_ui,
+    Api, AppState, customers_ui, dashboard_ui, invoices_ui, items_ui, orders_ui, reports_ui, settings_ui,
     templates_ui,
 };
 
@@ -57,6 +57,7 @@ pub fn navigate(ctx: &Rc<Ctx>, page: &str) {
         "orders" => orders_ui::refresh_list(ctx),
         "invoices" => invoices_ui::refresh(ctx),
         "customers" => customers_ui::refresh(ctx),
+        "items" => items_ui::refresh(ctx),
         "templates" => templates_ui::refresh(ctx),
         "reports" => reports_ui::open(ctx),
         "settings" => settings_ui::refresh(ctx),
@@ -109,6 +110,10 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         ui.global::<OrderView>().set_generate_visible(false);
         return true;
     }
+    if ui.global::<crate::ItemForm>().get_batch_visible() {
+        ui.global::<crate::ItemForm>().set_batch_visible(false);
+        return true;
+    }
 
     if state.get_screen() == "auth" {
         let mode = ui.global::<AuthState>().get_mode();
@@ -137,6 +142,10 @@ fn back(ctx: &Rc<Ctx>) -> bool {
         }
         "template-edit" => {
             navigate(ctx, "templates");
+            true
+        }
+        "item-edit" => {
+            navigate(ctx, "items");
             true
         }
         _ => {

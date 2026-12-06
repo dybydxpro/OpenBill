@@ -43,11 +43,13 @@ fn main() -> app_core::Result<()> {
                     description: "Sourdough loaves".into(),
                     quantity: 24.0,
                     unit_price_cents: 650,
+                    ..Default::default()
                 },
                 OrderItem {
                     description: "Butter croissants (box of 12)".into(),
                     quantity: 5.0,
                     unit_price_cents: 1800,
+                    ..Default::default()
                 },
                 OrderItem {
                     description:
@@ -55,6 +57,7 @@ fn main() -> app_core::Result<()> {
                             .into(),
                     quantity: 1.0,
                     unit_price_cents: 12500,
+                    ..Default::default()
                 },
             ],
         },

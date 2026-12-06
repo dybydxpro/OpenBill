@@ -5,7 +5,7 @@ use crate::error::Result;
 
 /// Schema version written to `PRAGMA user_version`. Bump it and append a step
 /// to `MIGRATIONS` whenever the schema changes; never edit an old step.
-pub const SCHEMA_VERSION: i64 = 1;
+pub const SCHEMA_VERSION: i64 = 2;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -81,6 +81,39 @@ const MIGRATIONS: &[&str] = &[
         created_at    TEXT NOT NULL,
         UNIQUE (invoice_id, version)
     );
+    "#,
+    // v2: item catalogue, stock batches, and order lines linked to them
+    r#"
+    CREATE TABLE items (
+        id          INTEGER PRIMARY KEY,
+        name        TEXT NOT NULL,
+        sku         TEXT NOT NULL DEFAULT '',
+        unit        TEXT NOT NULL DEFAULT '',
+        price_cents INTEGER NOT NULL DEFAULT 0,
+        image       TEXT NOT NULL DEFAULT '',
+        notes       TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+    );
+    CREATE INDEX idx_items_name ON items(name COLLATE NOCASE);
+
+    CREATE TABLE item_batches (
+        id            INTEGER PRIMARY KEY,
+        item_id       INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        batch_no      TEXT NOT NULL,
+        received_date TEXT NOT NULL,
+        expiry_date   TEXT NOT NULL DEFAULT '',
+        cost_cents    INTEGER NOT NULL DEFAULT 0,
+        price_cents   INTEGER NOT NULL DEFAULT 0,
+        quantity      REAL NOT NULL,
+        created_at    TEXT NOT NULL
+    );
+    CREATE INDEX idx_batches_item ON item_batches(item_id);
+
+    ALTER TABLE order_items ADD COLUMN item_id INTEGER REFERENCES items(id);
+    ALTER TABLE order_items ADD COLUMN batch_id INTEGER REFERENCES item_batches(id);
+    CREATE INDEX idx_order_items_item ON order_items(item_id);
+    CREATE INDEX idx_order_items_batch ON order_items(batch_id);
     "#,
 ];
 

@@ -8,6 +8,7 @@ pub mod customer_service;
 pub mod db;
 pub mod error;
 pub mod invoice_service;
+pub mod item_service;
 pub mod logo_service;
 pub mod money;
 pub mod order_service;

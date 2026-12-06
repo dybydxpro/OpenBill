@@ -30,3 +30,6 @@ slint = "1.18.1"
 [build-dependencies]
 # Without "renderer-software": we don't pre-render fonts for that renderer.
 slint-build = { version = "1.18.1", default-features = false, features = ["compat-1-18"] }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }

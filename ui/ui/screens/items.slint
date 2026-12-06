@@ -1,0 +1,410 @@
+// Item catalogue: the list, the item editor with its stock batches, and the
+// batch dialog.
+
+import { ListView } from "std-widgets.slint";
+import { Theme, Icons } from "../theme.slint";
+import { Api, ItemsState, ItemForm, CatalogRow, BatchRow } from "../globals.slint";
+import {
+    Btn, Card, Field, AreaField, FormRow, FormSlot, GlassPanel, PageHeader, PageScroll, EmptyState,
+    SearchBox, Modal, ErrorBanner, InfoBanner, Label, SectionTitle, StatusPill, Icon
+} from "../components/widgets.slint";
+
+// Stock tone -> StatusPill colours.
+global StockTone {
+    public pure function status(tone: string) -> string {
+        if tone == "ok" { return "paid"; }
+        if tone == "low" { return "confirmed"; }
+        if tone == "out" { return "overdue"; }
+        return "draft";
+    }
+}
+
+// The item's picture, or its initials when it has none.
+component Thumb inherits Rectangle {
+    in property <image> source;
+    in property <bool> has-image;
+    in property <string> initials;
+    in property <length> size: 44px;
+    width: root.size;
+    height: root.size;
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: root.has-image ? #ffffff : Theme.neutral-soft;
+    clip: true;
+    if root.has-image: Image {
+        source: root.source;
+        width: parent.width;
+        height: parent.height;
+        image-fit: cover;
+    }
+    if !root.has-image && root.initials != "": Text {
+        text: root.initials;
+        color: Theme.text-muted;
+        font-weight: 700;
+        font-size: root.size * 0.34;
+    }
+    if !root.has-image && root.initials == "": Icon {
+        source: Icons.picture;
+        size: root.size * 0.42;
+        colorize: Theme.text-subtle;
+    }
+}
+
+component CatalogRowView inherits Rectangle {
+    in property <CatalogRow> data;
+    height: 66px;
+    background: ta.has-hover ? Theme.surface-alt : transparent;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.edit-item(root.data.id); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Thumb { source: root.data.image; has-image: root.data.has-image; initials: root.data.initials; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.data.name; font-weight: 700; color: Theme.text; overflow: elide; }
+            Text {
+                text: (root.data.sku != "" ? root.data.sku + " · " : "")
+                    + (root.data.batches == 0 ? "No batches" : root.data.batches + (root.data.batches == 1 ? " batch" : " batches"));
+                font-size: Theme.font-sm;
+                color: Theme.text-muted;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            StatusPill { status: StockTone.status(root.data.stock-tone); label: root.data.stock; }
+        }
+        if !Theme.compact: Text {
+            text: root.data.price;
+            width: 110px;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Btn {
+                kind: "danger-ghost";
+                small: true;
+                icon: Icons.trash;
+                clicked => { Api.delete-item(root.data.id); }
+            }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+export component ItemsPage inherits VerticalLayout {
+    padding: Theme.compact ? 16px : 24px;
+    spacing: 16px;
+
+    PageHeader {
+        title: "Items";
+        sub: ItemsState.rows.length + (ItemsState.rows.length == 1 ? " item" : " items");
+        Btn {
+            text: Theme.compact ? "" : "New item";
+            icon: Icons.plus;
+            clicked => { Api.new-item(); }
+        }
+    }
+
+    SearchBox {
+        placeholder: "Search by name or code";
+        text <=> ItemsState.search;
+        changed => { Api.items-search(); }
+    }
+
+    GlassPanel {
+        vertical-stretch: 1;
+        clip: true;
+
+        if ItemsState.rows.length == 0: EmptyState {
+            icon: Icons.package;
+            title: ItemsState.search == "" ? "No items yet" : "No matching items";
+            message: ItemsState.search == "" ? "Add the products you sell, then record each delivery as a stock batch." : "Try a different search.";
+            if ItemsState.search == "": Btn {
+                text: "Add item";
+                icon: Icons.plus;
+                clicked => { Api.new-item(); }
+            }
+        }
+        if ItemsState.rows.length > 0: ListView {
+            for row in ItemsState.rows: CatalogRowView { data: row; }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Item editor
+// ---------------------------------------------------------------------------
+
+component BatchRowView inherits Rectangle {
+    in property <BatchRow> b;
+    height: layout.preferred-height;
+    background: ta.has-hover ? Theme.surface-alt : transparent;
+    border-radius: Theme.radius-sm;
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Api.edit-batch(root.b.id); }
+    }
+
+    layout := HorizontalLayout {
+        padding: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: root.b.batch-no; font-weight: 700; color: Theme.text; overflow: elide; }
+                if root.b.expired: StatusPill { status: "overdue"; label: "Expired"; }
+            }
+            Text {
+                text: "Received " + root.b.received
+                    + (root.b.expiry != "" ? " · expires " + root.b.expiry : "")
+                    + " · cost " + root.b.cost + " · sells at " + root.b.price;
+                font-size: Theme.font-sm;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.b.available + " left";
+                font-weight: 700;
+                color: root.b.empty ? Theme.danger-fg : Theme.text;
+                horizontal-alignment: right;
+            }
+            Text {
+                text: "of " + root.b.quantity;
+                font-size: Theme.font-sm;
+                color: Theme.text-muted;
+                horizontal-alignment: right;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Btn {
+                kind: "danger-ghost";
+                small: true;
+                icon: Icons.trash;
+                clicked => { Api.delete-batch(root.b.id); }
+            }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}
+
+export component ItemEditPage inherits PageScroll {
+    pad: Theme.compact ? 16px : 24px;
+
+    PageHeader {
+        title: ItemForm.title;
+        sub: ItemForm.id == 0 ? "Save the item, then add its stock batches." : ItemForm.stock-summary;
+        Btn {
+            text: "Back";
+            kind: "secondary";
+            icon: Icons.chevron-left;
+            clicked => { Api.item-back(); }
+        }
+        Btn {
+            text: "Save item";
+            icon: Icons.check;
+            clicked => { Api.item-save(); }
+        }
+    }
+
+    if ItemForm.error != "": ErrorBanner { text: ItemForm.error; }
+
+    Card {
+        SectionTitle { text: "Item"; }
+        HorizontalLayout {
+            spacing: 14px;
+            Thumb { source: ItemForm.image; has-image: ItemForm.has-image; size: 72px; }
+            VerticalLayout {
+                alignment: center;
+                spacing: 6px;
+                Label { text: "Picture (optional)"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Btn {
+                        text: ItemForm.has-image ? "Change" : "Add picture";
+                        icon: Icons.upload;
+                        kind: "secondary";
+                        small: true;
+                        clicked => { Api.item-pick-image(); }
+                    }
+                    if ItemForm.has-image: Btn {
+                        text: "Remove";
+                        kind: "danger-ghost";
+                        small: true;
+                        clicked => { Api.item-remove-image(); }
+                    }
+                }
+            }
+        }
+        Field {
+            key: "item.name";
+            label: "Name *";
+            placeholder: "e.g. Wheat flour 1 kg";
+            text <=> ItemForm.name;
+        }
+        FormRow {
+            Field {
+                col: FormSlot.col(0);
+                row: FormSlot.row(0);
+                key: "item.sku";
+                label: "Code / SKU";
+                placeholder: "Optional";
+                text <=> ItemForm.sku;
+            }
+            Field {
+                col: FormSlot.col(1);
+                row: FormSlot.row(1);
+                key: "item.unit";
+                label: "Unit";
+                placeholder: "e.g. kg, box, pcs";
+                text <=> ItemForm.unit;
+            }
+            Field {
+                col: FormSlot.col(2);
+                row: FormSlot.row(2);
+                key: "item.price";
+                label: "Default price";
+                placeholder: "0.00";
+                input-type: decimal;
+                hint: "Used when a line has no batch.";
+                text <=> ItemForm.price;
+            }
+        }
+        AreaField {
+            key: "item.notes";
+            label: "Notes";
+            text <=> ItemForm.notes;
+            box-height: 70px;
+        }
+    }
+
+    Card {
+        SectionTitle {
+            text: "Stock batches";
+            sub: "Each delivery you receive. Orders sell from the batch that expires first.";
+        }
+        if ItemForm.id == 0: InfoBanner { text: "Save the item first, then add its batches here."; }
+        if ItemForm.id != 0 && ItemForm.batches.length == 0: Text {
+            text: "No batches yet. Without batches, stock isn't tracked for this item.";
+            color: Theme.text-muted;
+            wrap: word-wrap;
+        }
+        VerticalLayout {
+            spacing: 0px;
+            for b in ItemForm.batches: BatchRowView { b: b; }
+        }
+        if ItemForm.id != 0: HorizontalLayout {
+            alignment: start;
+            Btn {
+                text: "Add batch";
+                icon: Icons.plus;
+                kind: "ghost";
+                clicked => { Api.new-batch(); }
+            }
+        }
+    }
+}
+
+export component BatchDialog inherits Modal {
+    title: ItemForm.batch-id == 0 ? "New batch" : "Edit batch";
+    sub: ItemForm.name;
+    close => { Api.batch-cancel(); }
+
+    if ItemForm.batch-error != "": ErrorBanner { text: ItemForm.batch-error; }
+    FormRow {
+        Field {
+            col: FormSlot.col(0);
+            row: FormSlot.row(0);
+            key: "batch.batch-no";
+            label: "Batch number";
+            placeholder: "Left blank: B-0001…";
+            text <=> ItemForm.batch-no;
+        }
+        Field {
+            col: FormSlot.col(1);
+            row: FormSlot.row(1);
+            key: "batch.quantity";
+            label: "Quantity received *";
+            placeholder: "0";
+            input-type: decimal;
+            text <=> ItemForm.quantity;
+        }
+    }
+    FormRow {
+        Field {
+            col: FormSlot.col(0);
+            row: FormSlot.row(0);
+            key: "batch.received-date";
+            label: "Received *";
+            placeholder: "YYYY-MM-DD";
+            text <=> ItemForm.received;
+        }
+        Field {
+            col: FormSlot.col(1);
+            row: FormSlot.row(1);
+            key: "batch.expiry-date";
+            label: "Expires";
+            placeholder: "YYYY-MM-DD (optional)";
+            text <=> ItemForm.expiry;
+        }
+    }
+    FormRow {
+        Field {
+            col: FormSlot.col(0);
+            row: FormSlot.row(0);
+            key: "batch.cost";
+            label: "Cost price (each)";
+            placeholder: "0.00";
+            input-type: decimal;
+            text <=> ItemForm.cost;
+        }
+        Field {
+            col: FormSlot.col(1);
+            row: FormSlot.row(1);
+            key: "batch.price";
+            label: "Selling price (each)";
+            placeholder: "0.00";
+            input-type: decimal;
+            text <=> ItemForm.batch-price;
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn {
+            text: "Cancel";
+            kind: "secondary";
+            clicked => { Api.batch-cancel(); }
+        }
+        Btn {
+            text: "Save batch";
+            icon: Icons.check;
+            clicked => { Api.batch-save(); }
+        }
+    }
+}

@@ -1,6 +1,8 @@
 //! Core data -> Slint structs.
 
 use app_core::customer_service::Customer;
+use app_core::item_service::{Batch, Item};
+use app_core::money::format_quantity;
 use app_core::db::today_string;
 use app_core::invoice_service::{InvoiceSummary, InvoiceVersion};
 use app_core::money::format_money;
@@ -8,7 +10,7 @@ use app_core::order_service::OrderSummary;
 use app_core::template_service::{TemplateRecord, parse_hex_color};
 use slint::{Color, ModelRc, SharedString, VecModel};
 
-use crate::{CustomerRow, InvoiceRow, OrderRow, TemplateRow, VersionRow};
+use crate::{BatchRow, CatalogRow, CustomerRow, InvoiceRow, OrderRow, TemplateRow, VersionRow};
 
 pub fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
@@ -143,4 +145,66 @@ pub fn logo_image(stored: &str) -> Option<slint::Image> {
         &px.rgb, px.width, px.height,
     );
     Some(slint::Image::from_rgb8(buffer))
+}
+
+/// `12` + `kg` -> `12 kg`
+pub fn quantity_with_unit(quantity: f64, unit: &str) -> String {
+    format!("{} {unit}", format_quantity(quantity)).trim().to_string()
+}
+
+pub fn catalog_row(i: &Item, symbol: &str) -> CatalogRow {
+    let (stock, tone) = if i.batch_count == 0 {
+        ("Not tracked".to_string(), "none")
+    } else if i.stock <= 0.0 {
+        ("Out of stock".to_string(), "out")
+    } else {
+        (format!("{} in stock", quantity_with_unit(i.stock, &i.unit)), "ok")
+    };
+    let image = logo_image(&i.image);
+    CatalogRow {
+        id: i.id as i32,
+        name: i.name.as_str().into(),
+        initials: initials(&i.name).into(),
+        sku: i.sku.as_str().into(),
+        price: format_money(i.price_cents, symbol).into(),
+        stock: stock.into(),
+        stock_tone: tone.into(),
+        batches: i.batch_count as i32,
+        has_image: image.is_some(),
+        image: image.unwrap_or_default(),
+    }
+}
+
+pub fn batch_row(b: &Batch, unit: &str, symbol: &str, today: &str) -> BatchRow {
+    BatchRow {
+        id: b.id as i32,
+        batch_no: b.batch_no.as_str().into(),
+        received: b.received_date.as_str().into(),
+        expiry: b.expiry_date.as_str().into(),
+        expired: b.is_expired(today),
+        cost: format_money(b.cost_cents, symbol).into(),
+        price: format_money(b.price_cents, symbol).into(),
+        quantity: quantity_with_unit(b.quantity, unit).into(),
+        used: quantity_with_unit(b.used, unit).into(),
+        available: quantity_with_unit(b.available().max(0.0), unit).into(),
+        empty: b.available() <= 0.0,
+    }
+}
+
+/// A batch in the order form's drop-down: `B-0002 · exp 2026-06-01 · 12 kg left`.
+pub fn batch_choice(b: &Batch, unit: &str, today: &str) -> String {
+    let mut label = b.batch_no.clone();
+    if !b.expiry_date.is_empty() {
+        label.push_str(&format!(" · exp {}", b.expiry_date));
+        if b.is_expired(today) {
+            label.push_str(" (expired)");
+        }
+    }
+    let left = b.available();
+    if left > 0.0 {
+        label.push_str(&format!(" · {} left", quantity_with_unit(left, unit)));
+    } else {
+        label.push_str(" · none left");
+    }
+    label
 }
