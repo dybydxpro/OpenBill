@@ -6,6 +6,10 @@ import { PinSlot } from "../components/PinSlot.slint";
 import { KeypadBtn } from "../components/KeypadBtn.slint";
 
 component PinPad inherits VerticalLayout {
+    // Width of each of the six PIN boxes and the gap between them. Set from
+    // the card's width so all six fit on narrow phones too.
+    in property <length> slot-width: 46px;
+    in property <length> slot-gap: 10px;
     spacing: 18px;
 
     fs := FocusScope {
@@ -23,8 +27,9 @@ component PinPad inherits VerticalLayout {
 
             HorizontalLayout {
                 alignment: center;
-                spacing: 10px;
+                spacing: root.slot-gap;
                 for i in 6: PinSlot {
+                    width: root.slot-width;
                     state: i < AuthState.pin-len ? (AuthState.show-pin ? 2 : 1) : (i == AuthState.pin-len ? 3 : 0);
                     digit: AuthState.pin-digits[i];
                     error: AuthState.error != "" && AuthState.pin-len == 0;
@@ -96,10 +101,10 @@ component RecoveryKeyView inherits VerticalLayout {
     spacing: 16px;
 
     Rectangle {
-        background: Theme.surface-alt;
+        background: Theme.glass-soft;
         border-radius: Theme.radius;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.glass-edge;
         VerticalLayout {
             padding: 18px;
             spacing: 12px;
@@ -137,7 +142,7 @@ component RecoveryKeyView inherits VerticalLayout {
     }
 
     Btn {
-        text: "Continue to OpenBilling";
+        text: "Continue to OpenBill";
         enabled: AuthState.key-saved;
         clicked => { Api.auth-continue(); }
     }
@@ -156,12 +161,13 @@ component LinkText inherits TouchArea {
     }
 }
 
+// Transparent: the window's Backdrop shows through.
 export component AuthScreen inherits Rectangle {
-    background: Theme.bg;
 
     property <string> mode: AuthState.mode;
     property <bool> pin-mode: mode == "setup-pin" || mode == "setup-confirm" || mode == "login" || mode == "reset-pin" || mode == "reset-confirm";
     property <bool> wide: root.width >= 900px;
+    property <length> card-pad: Theme.compact ? 22px : 32px;
 
     property <string> title: {
         if mode == "setup-pin" { return "Create your PIN"; }
@@ -175,40 +181,41 @@ export component AuthScreen inherits Rectangle {
         return "Welcome back";
     };
     property <string> subtitle: {
-        if mode == "setup-pin" { return "Choose a 6-digit PIN. You'll enter it each time you open OpenBilling on this device."; }
+        if mode == "setup-pin" { return "Choose a 6-digit PIN. You'll enter it each time you open OpenBill on this device."; }
         if mode == "setup-confirm" { return "Enter the same 6 digits again."; }
         if mode == "setup-key" { return "If you ever forget your PIN, this key lets you set a new one."; }
-        if mode == "reset-key" { return "Enter the recovery key you saved when you set up OpenBilling."; }
+        if mode == "reset-key" { return "Enter the recovery key you saved when you set up OpenBill."; }
         if mode == "reset-pin" { return "Recovery key accepted. Pick a new 6-digit PIN."; }
         if mode == "reset-confirm" { return "Enter the same 6 digits again."; }
         if mode == "reset-done" { return "Your old recovery key no longer works. Save this new one."; }
-        if mode == "setup-biometric" { return "Open OpenBilling with your fingerprint or face. Your PIN keeps working, and you can change this later in Settings."; }
+        if mode == "setup-biometric" { return "Open OpenBill with your fingerprint or face. Your PIN keeps working, and you can change this later in Settings."; }
         return AuthState.biometric-ready
             ? "Use your fingerprint or face, or enter your PIN."
             : "Enter your PIN to unlock your business data.";
     };
 
     HorizontalLayout {
-        // Brand panel (wide screens only)
+        // Brand panel (wide screens only), set straight on the backdrop.
         if root.wide: Rectangle {
             width: 42%;
-            // Ends on the deeper purple (not the light lavender badge colour)
-            // so the white on-primary text stays readable across the panel.
-            background: @linear-gradient(150deg, Theme.primary 0%, Theme.secondary 100%);
             VerticalLayout {
-                padding: 48px;
+                padding: 56px;
+                padding-right: 24px;
                 spacing: 18px;
                 alignment: center;
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: start;
                     Rectangle {
-                        width: 44px;
-                        height: 44px;
-                        border-radius: 12px;
-                        background: Theme.on-primary.with-alpha(0.10);
+                        width: 46px;
+                        height: 46px;
+                        border-radius: self.width / 2;
+                        background: Theme.primary;
                         border-width: 1px;
                         border-color: Theme.accent-border;
+                        drop-shadow-blur: 14px;
+                        drop-shadow-offset-y: 4px;
+                        drop-shadow-color: Theme.primary-glow;
                         Icon {
                             source: Icons.invoice;
                             colorize: Theme.on-primary;
@@ -216,8 +223,8 @@ export component AuthScreen inherits Rectangle {
                         }
                     }
                     Text {
-                        text: "OpenBilling";
-                        color: Theme.on-primary;
+                        text: "OpenBill";
+                        color: Theme.text;
                         font-size: 24px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -225,14 +232,14 @@ export component AuthScreen inherits Rectangle {
                 }
                 Text {
                     text: "Orders, invoices and reports for growing businesses.";
-                    color: Theme.on-primary;
-                    font-size: 30px;
+                    color: Theme.text;
+                    font-size: 34px;
                     font-weight: 700;
                     wrap: word-wrap;
                 }
                 Text {
                     text: "Everything stays on this device, protected by your PIN.";
-                    color: Theme.on-primary;
+                    color: Theme.text-muted;
                     font-size: Theme.font-lg;
                     wrap: word-wrap;
                 }
@@ -244,20 +251,22 @@ export component AuthScreen inherits Rectangle {
                         VerticalLayout {
                             alignment: center;
                             Rectangle {
-                                width: 22px;
-                                height: 22px;
-                                border-radius: 11px;
-                                background: Theme.on-primary.with-alpha(0.10);
+                                width: 24px;
+                                height: 24px;
+                                border-radius: self.width / 2;
+                                background: Theme.glass-strong;
+                                border-width: 1px;
+                                border-color: Theme.glass-edge;
                                 Icon {
                                     source: Icons.check;
-                                    colorize: Theme.on-primary;
-                                    size: 13px;
+                                    colorize: Theme.link;
+                                    size: 14px;
                                 }
                             }
                         }
                         Text {
                             text: feature;
-                            color: Theme.on-primary;
+                            color: Theme.text;
                             font-size: Theme.font-md;
                             vertical-alignment: center;
                         }
@@ -275,16 +284,15 @@ export component AuthScreen inherits Rectangle {
                     height: self.preferred-height;
                     x: (parent.width - self.width) / 2;
                     y: max(24px, (parent.height - self.height) / 2);
-                    background: Theme.surface;
-                    border-radius: Theme.radius-lg;
+                    background: Theme.glass;
+                    border-radius: Theme.radius-lg + 4px;
                     border-width: 1px;
-                    border-color: Theme.border;
-                    drop-shadow-blur: 24px;
-                    drop-shadow-color: Theme.shadow-sm;
-                    drop-shadow-offset-y: 6px;
+                    border-color: Theme.glass-edge;
+                    drop-shadow-blur: 32px;
+                    drop-shadow-color: Theme.glass-shadow;
 
                     VerticalLayout {
-                        padding: Theme.compact ? 22px : 32px;
+                        padding: root.card-pad;
                         spacing: 20px;
 
                         // Header
@@ -323,7 +331,10 @@ export component AuthScreen inherits Rectangle {
 
                         if AuthState.error != "": ErrorBanner { text: AuthState.error; }
 
-                        if root.pin-mode: PinPad { }
+                        if root.pin-mode: PinPad {
+                            slot-gap: Theme.compact ? 8px : 10px;
+                            slot-width: min(46px, (card.width - 2 * root.card-pad - 5 * self.slot-gap) / 6);
+                        }
 
                         if mode == "login" && AuthState.biometric-ready: Btn {
                             text: "Use fingerprint or face";

@@ -66,6 +66,46 @@ export struct ItemRow {
     quantity: string,
     price: string,
     amount: string,
+    // Order editor: catalogue item (index into OrderForm.item-choices,
+    // 0 = typed by hand) and its batches.
+    item-index: int,
+    has-batches: bool,
+    batch-choices: [string],
+    batch-index: int,
+    // Stock left / batch of the line, shown under it.
+    note: string,
+    // Bumped when Rust fills the line from the catalogue, so the inputs
+    // show the new description and price.
+    pick: int,
+}
+
+// A catalogue item in the Items list.
+export struct CatalogRow {
+    id: int,
+    name: string,
+    initials: string,
+    sku: string,
+    price: string,
+    stock: string,
+    // ok | low | out | none (no batches: stock isn't tracked)
+    stock-tone: string,
+    batches: int,
+    image: image,
+    has-image: bool,
+}
+
+export struct BatchRow {
+    id: int,
+    batch-no: string,
+    received: string,
+    expiry: string,
+    expired: bool,
+    cost: string,
+    price: string,
+    quantity: string,
+    used: string,
+    available: string,
+    empty: bool,
 }
 
 export struct Kpi {
@@ -103,7 +143,7 @@ export global AppState {
     // dashboard | orders | order-edit | order-view | invoices | customers
     // templates | template-edit | reports | settings
     in-out property <string> page: "dashboard";
-    in-out property <string> business-name: "OpenBilling";
+    in-out property <string> business-name: "OpenBill";
 
     // Phone/tablet build (no native file dialogs; touch-first tweaks).
     in-out property <bool> mobile: false;
@@ -167,6 +207,10 @@ export global OrderForm {
     in-out property <string> title: "New order";
     in-out property <[string]> customers;
     in-out property <int> customer-index: -1;
+    // Narrows the customer list by name or phone.
+    in-out property <string> customer-search;
+    // "Type it in" first, then every catalogue item.
+    in-out property <[string]> item-choices: ["Type it in"];
     in-out property <[string]> templates;
     in-out property <int> template-index: 0;
     in-out property <[string]> statuses: ["Draft", "Unpaid", "Paid", "Cancelled"];
@@ -227,6 +271,36 @@ export global CustomersState {
     in-out property <string> phone;
     in-out property <string> address;
     in-out property <string> error;
+}
+
+export global ItemsState {
+    in-out property <string> search;
+    in-out property <[CatalogRow]> rows;
+}
+
+export global ItemForm {
+    in-out property <int> id: 0;
+    in-out property <string> title: "New item";
+    in-out property <string> name;
+    in-out property <string> sku;
+    in-out property <string> unit;
+    in-out property <string> price;
+    in-out property <string> notes;
+    in-out property <image> image;
+    in-out property <bool> has-image: false;
+    in-out property <string> error;
+    in-out property <[BatchRow]> batches;
+    in-out property <string> stock-summary;
+    // Batch dialog
+    in-out property <bool> batch-visible: false;
+    in-out property <int> batch-id: 0;
+    in-out property <string> batch-no;
+    in-out property <string> received;
+    in-out property <string> expiry;
+    in-out property <string> cost;
+    in-out property <string> batch-price;
+    in-out property <string> quantity;
+    in-out property <string> batch-error;
 }
 
 export global TemplatesState {
@@ -340,6 +414,9 @@ export global Api {
     callback order-remove-item(int);
     callback order-recalc();
     callback order-customer-chosen(int);
+    callback order-customer-search();
+    callback order-item-chosen(int, int);              // row, choice (0 = typed by hand)
+    callback order-batch-chosen(int, int);             // row, batch index
     callback order-template-chosen(int);
     callback order-save();
     callback order-cancel();
@@ -360,6 +437,21 @@ export global Api {
     callback customer-save();
     callback customer-cancel();
     callback customer-orders(int);
+
+    // Items and batches
+    callback items-search();
+    callback new-item();
+    callback edit-item(int);
+    callback delete-item(int);
+    callback item-save();
+    callback item-back();
+    callback item-pick-image();
+    callback item-remove-image();
+    callback new-batch();
+    callback edit-batch(int);
+    callback delete-batch(int);
+    callback batch-save();
+    callback batch-cancel();
 
     // Templates
     callback new-template();

@@ -9,10 +9,12 @@ import {
 component TemplateCard inherits Rectangle {
     in property <TemplateRow> data;
 
-    background: Theme.surface;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: root.data.is-default ? Theme.primary : Theme.border;
+    background: Theme.glass;
+    border-radius: Theme.radius-lg;
+    border-width: root.data.is-default ? 2px : 1px;
+    border-color: root.data.is-default ? Theme.primary : Theme.glass-edge;
+    drop-shadow-blur: 28px;
+    drop-shadow-color: Theme.glass-shadow;
     clip: true;
     height: layout.preferred-height;
 

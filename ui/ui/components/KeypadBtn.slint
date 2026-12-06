@@ -7,12 +7,15 @@ export component KeypadBtn inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
 
+    // Frosted pills; the backspace key has no fill until touched.
     min-width: 64px;
     preferred-width: 84px;
-    height: 52px;
-    border-radius: 12px;
+    height: 54px;
+    border-radius: self.height / 2;
     opacity: enabled ? 1.0 : 0.5;
-    background: ta.pressed ? Theme.primary-soft-2 : ta.has-hover ? Theme.primary-soft : (subtle ? transparent : Theme.neutral-soft);
+    background: ta.pressed ? Theme.primary-soft-2 : ta.has-hover ? Theme.primary-soft : (subtle ? transparent : Theme.glass-soft);
+    border-width: subtle ? 0px : 1px;
+    border-color: Theme.glass-edge;
     animate background { duration: 90ms; }
 
     accessible-role: button;

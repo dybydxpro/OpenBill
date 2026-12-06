@@ -1,4 +1,4 @@
-package com.openbilling.app;
+package com.OpenBill.app;
 
 import android.app.Activity;
 import android.content.DialogInterface;

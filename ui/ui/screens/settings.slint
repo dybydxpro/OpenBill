@@ -14,7 +14,7 @@ component SettingRow inherits HorizontalLayout {
         Rectangle {
             width: 40px;
             height: 40px;
-            border-radius: 10px;
+            border-radius: self.width / 2;
             background: Theme.primary-soft;
             Icon {
                 source: root.icon;
@@ -77,7 +77,7 @@ export component SettingsPage inherits PageScroll {
             text: "Backup files are not encrypted. Keep them somewhere private, such as an encrypted drive or a trusted cloud folder.";
         }
         if AppState.mobile: InfoBanner {
-            text: "Backups, invoices and exports are saved in the OpenBilling folder below. To restore or import, copy the file into that folder first.";
+            text: "Backups, invoices and exports are saved in the OpenBill folder below. To restore or import, copy the file into that folder first.";
         }
         if AppState.mobile: Text {
             text: AppState.export-folder;
@@ -115,7 +115,7 @@ export component SettingsPage inherits PageScroll {
             icon: Icons.fingerprint;
             title: "Biometric unlock";
             body: SettingsState.biometric-available
-                ? "Open OpenBilling with your fingerprint or face. Your PIN always works too."
+                ? "Open OpenBill with your fingerprint or face. Your PIN always works too."
                 : "Set up a fingerprint or face in your phone's settings to use this.";
             VerticalLayout {
                 alignment: center;
@@ -181,10 +181,10 @@ export component SettingsPage inherits PageScroll {
         if SettingsState.new-key != "": VerticalLayout {
             spacing: 12px;
             Rectangle {
-                background: Theme.surface-alt;
+                background: Theme.glass-soft;
                 border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.glass-edge;
                 height: 64px;
                 Text {
                     text: SettingsState.new-key;
@@ -225,13 +225,13 @@ export component SettingsPage inherits PageScroll {
             Rectangle {
                 horizontal-stretch: 1;
                 height: 38px;
-                background: Theme.surface-alt;
-                border-radius: Theme.radius-sm;
+                background: Theme.glass-soft;
+                border-radius: self.height / 2;
                 border-width: 1px;
-                border-color: Theme.border;
+                border-color: Theme.glass-edge;
                 Text {
-                    x: 12px;
-                    width: parent.width - 24px;
+                    x: 16px;
+                    width: parent.width - 32px;
                     text: SettingsState.data-dir;
                     color: Theme.text-muted;
                     font-size: Theme.font-sm;

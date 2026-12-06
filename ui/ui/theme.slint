@@ -2,6 +2,9 @@
 //
 // Colour values live in palette.slint. This file maps them to semantic names
 // and picks the light or dark set. Change colours there, not here.
+//
+// Icons are Lucide (https://lucide.dev, ISC licence, see
+// assets/icons/LICENSE-lucide.txt), saved under the app's own names.
 
 import { Palette } from "std-widgets.slint";
 import { AppPalette, ColorSet } from "palette.slint";
@@ -20,12 +23,42 @@ export global Theme {
 
     property <ColorSet> c: dark ? AppPalette.dark : AppPalette.light;
 
-    // Surfaces
-    out property <color> bg: c.bg;                 // page background
-    out property <color> surface: c.white;         // cards, inputs, modals
-    out property <color> surface-alt: c.surface;   // sections, row hover
-    out property <color> border: c.border;         // borders, dividers
-    out property <color> neutral-soft: c.bg;       // grey fills inside cards (tracks, keypad, empty slots)
+    // The glass design uses the palette's colours as they are; only the
+    // opacities below are part of the design.
+    //
+    // Backdrop, drawn once behind everything by Backdrop (widgets.slint): the
+    // page background washing into the card colour, with three soft lights in
+    // the palette's primary, secondary and accent pastels.
+    out property <color> bg: c.bg;
+    out property <color> bg-wash: dark ? c.white : c.surface;
+    out property <color> orb-1: c.primary.with-alpha(dark ? 0.32 : 0.55);
+    out property <color> orb-2: c.secondary.with-alpha(dark ? 0.30 : 0.42);
+    out property <color> orb-3: c.accent.with-alpha(dark ? 0.22 : 0.50);
+
+    // Glass surfaces: the palette's card colour (white, or dark grey in dark
+    // mode) made translucent. `glass` is a brush: light catches the top-left
+    // corner.
+    out property <brush> glass: @linear-gradient(135deg,
+        (dark ? c.surface : c.white).with-alpha(dark ? 0.80 : 0.82) 0%,
+        c.white.with-alpha(dark ? 0.58 : 0.55) 45%,
+        c.white.with-alpha(dark ? 0.58 : 0.55) 100%);
+    out property <color> glass-strong: c.white.with-alpha(0.94);   // the tab bar, search box, hovered controls
+    // Dialogs, sheets and toasts: nearly solid, so the page behind never
+    // ghosts through a form or a message.
+    out property <color> dialog: c.white.with-alpha(0.97);
+    out property <color> glass-soft: dark ? c.surface.with-alpha(0.45) : c.white.with-alpha(0.38); // inside cards: sections, secondary buttons
+    // The bright rim of every glass surface.
+    out property <color> glass-edge: dark ? c.border.with-alpha(0.75) : c.white.with-alpha(0.85);
+    // Soft shadow around light glass. Dark glass gets none: under a
+    // translucent panel a shadow would show through and muddy it.
+    out property <color> glass-shadow: dark ? transparent : c.shadow.with-alpha(0.10);
+
+    // Surfaces by role
+    out property <color> surface: c.white.with-alpha(0.94);    // inputs, small dense controls
+    out property <color> surface-alt: glass-soft;              // sections, row hover
+    out property <color> border: c.border;                     // dividers, outlines
+    out property <color> neutral-soft: c.bg;                   // grey fills inside cards (tracks, empty slots)
+    out property <color> knob: AppPalette.ink-light;           // switch knobs: always solid white
 
     // Text
     out property <color> text: c.text;
@@ -39,6 +72,8 @@ export global Theme {
     out property <color> primary-hover: c.primary-hover;
     out property <color> primary-soft: c.primary.with-alpha(c.soft-alpha);
     out property <color> primary-soft-2: c.primary.with-alpha(c.soft-pressed-alpha);
+    // Coloured glow under filled primary buttons and the active nav pill.
+    out property <color> primary-glow: c.primary.with-alpha(dark ? 0.25 : 0.35);
     out property <color> secondary: c.secondary;
     out property <color> secondary-hover: c.secondary-hover;
     out property <color> badge: c.badge;
@@ -55,10 +90,9 @@ export global Theme {
     out property <color> on-badge: text-on(badge);
 
     // Sidebar and top bar
-    out property <color> nav-bg: c.white;
     out property <color> nav-title: c.text;
     out property <color> nav-text: c.text-secondary;
-    out property <color> nav-hover: c.surface;
+    out property <color> nav-hover: glass-soft;
     out property <color> status-bar: c.status-bar;
 
     // Status fills (pair them with an icon or a label, never colour alone)
@@ -78,13 +112,14 @@ export global Theme {
     // Shadows and scrims
     out property <color> shadow-sm: c.shadow.with-alpha(dark ? 0.3 : 0.06);
     out property <color> shadow: c.shadow.with-alpha(dark ? 0.4 : 0.14);
-    out property <color> shadow-lg: c.shadow.with-alpha(dark ? 0.5 : 0.24);
-    out property <color> scrim: c.shadow.with-alpha(dark ? 0.6 : 0.45);
+    out property <color> shadow-lg: c.shadow.with-alpha(dark ? 0.5 : 0.22);
+    out property <color> scrim: c.shadow.with-alpha(dark ? 0.55 : 0.32);
 
-    // Shape & type
-    out property <length> radius-sm: 10px;
-    out property <length> radius: 16px;
-    out property <length> radius-lg: 24px;
+    // Shape & type. Glass panels are generously rounded; buttons, chips and
+    // the search box are full pills (height / 2).
+    out property <length> radius-sm: 12px;
+    out property <length> radius: 18px;
+    out property <length> radius-lg: 26px;
     // Phones and tablets get one step larger type and taller controls than
     // desktop, for finger-sized touch targets. Keyed to the platform, not to
     // `compact`, so a narrowed desktop window keeps its text size.
@@ -182,4 +217,6 @@ export global Icons {
     out property <image> more: @image-url("../assets/icons/more.svg");
     out property <image> fingerprint: @image-url("../assets/icons/fingerprint.svg");
     out property <image> folder: @image-url("../assets/icons/folder.svg");
+    out property <image> package: @image-url("../assets/icons/package.svg");
+    out property <image> picture: @image-url("../assets/icons/image.svg");
 }

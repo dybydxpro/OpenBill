@@ -2,11 +2,12 @@
 //!
 //! ```text
 //! cargo run -p app-core --example seed_demo -- <data-dir>
-//! OPENBILLING_DATA_DIR=<data-dir> cargo run -p open-billing
+//! OpenBill_DATA_DIR=<data-dir> cargo run -p open-billing
 //! ```
 //! The demo PIN is 205813.
 
 use app_core::customer_service::{self, CustomerInput};
+use app_core::item_service::{self, BatchInput, ItemInput};
 use app_core::order_service::{self, OrderInput, OrderItem, OrderStatus};
 use app_core::{App, auth_service, invoice_service, template_service};
 use chrono::{Duration, Local};
@@ -42,13 +43,14 @@ fn main() -> app_core::Result<()> {
     ];
     let ids: Vec<i64> = names
         .iter()
-        .map(|(n, e)| {
+        .enumerate()
+        .map(|(k, (n, e))| {
             customer_service::create(
                 c,
                 &CustomerInput {
                     name: (*n).into(),
                     email: (*e).into(),
-                    phone: "+94 77 000 0000".into(),
+                    phone: format!("+94 77 {}23 45{:02}", k + 1, k * 11),
                     address: "Colombo".into(),
                 },
             )
@@ -63,6 +65,37 @@ fn main() -> app_core::Result<()> {
         ("Catering platter", 850000),
     ];
     let today = Local::now().date_naive();
+    let day = |d: chrono::NaiveDate| d.format("%Y-%m-%d").to_string();
+
+    // The catalogue: every product with two deliveries (stock batches).
+    for (k, (name, price)) in products.iter().enumerate() {
+        let item = item_service::create(
+            c,
+            &ItemInput {
+                name: (*name).into(),
+                sku: format!("SB-{:03}", k + 1),
+                unit: "pcs".into(),
+                price_cents: *price,
+                ..Default::default()
+            },
+        )?;
+        for (b, received_days_ago) in [(0, 20), (1, 3)] {
+            let received = today - Duration::days(received_days_ago);
+            item_service::add_batch(
+                c,
+                item,
+                &BatchInput {
+                    batch_no: String::new(),
+                    received_date: day(received),
+                    expiry_date: day(received + Duration::days(30)),
+                    cost_cents: price * 6 / 10,
+                    price_cents: *price,
+                    quantity: (20 + 10 * b) as f64,
+                },
+            )?;
+        }
+    }
+
     for n in 0..36i64 {
         let date = today - Duration::days(n * 5 + (n % 3));
         let items: Vec<OrderItem> = (0..(1 + n % 3))
@@ -72,6 +105,7 @@ fn main() -> app_core::Result<()> {
                     description: d.into(),
                     quantity: (1 + (n + k) % 4) as f64,
                     unit_price_cents: p,
+                    ..Default::default()
                 }
             })
             .collect();

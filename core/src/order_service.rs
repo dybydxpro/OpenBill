@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{get_setting, now_string, set_setting};
 use crate::error::{CoreError, FieldErrors, Result, invalid};
+use crate::item_service;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -35,6 +36,11 @@ impl OrderStatus {
         }
     }
 
+    /// Lines of orders with this status take stock out of item batches.
+    pub fn takes_stock(self) -> bool {
+        matches!(self, Self::Confirmed | Self::Paid)
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         Self::ALL
             .into_iter()
@@ -42,11 +48,17 @@ impl OrderStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct OrderItem {
     pub description: String,
     pub quantity: f64,
     pub unit_price_cents: i64,
+    /// Catalogue item this line sells, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<i64>,
+    /// Batch the stock comes from, if the item has batches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch_id: Option<i64>,
 }
 
 impl OrderItem {
@@ -315,7 +327,7 @@ pub fn get(conn: &Connection, id: i64) -> Result<Order> {
         .ok_or(CoreError::NotFound("Order"))?;
 
     let mut stmt = conn.prepare(
-        "SELECT description, quantity, unit_price_cents FROM order_items WHERE order_id = ?1 ORDER BY position",
+        "SELECT description, quantity, unit_price_cents, item_id, batch_id FROM order_items WHERE order_id = ?1 ORDER BY position",
     )?;
     order.items = stmt
         .query_map([id], |r| {
@@ -323,6 +335,8 @@ pub fn get(conn: &Connection, id: i64) -> Result<Order> {
                 description: r.get(0)?,
                 quantity: r.get(1)?,
                 unit_price_cents: r.get(2)?,
+                item_id: r.get(3)?,
+                batch_id: r.get(4)?,
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -333,6 +347,7 @@ pub fn get(conn: &Connection, id: i64) -> Result<Order> {
 pub fn create(conn: &Connection, input: &OrderInput) -> Result<i64> {
     input.validate()?;
     ensure_customer(conn, input.customer_id)?;
+    item_service::check_order_lines(conn, None, &input.items, input.status.takes_stock())?;
     let tx = conn.unchecked_transaction()?;
     let order_no = next_number(&tx, "seq.order", "ORD-")?;
     let totals = input.totals();
@@ -367,6 +382,7 @@ pub fn create(conn: &Connection, input: &OrderInput) -> Result<i64> {
 pub fn update(conn: &Connection, id: i64, input: &OrderInput) -> Result<()> {
     input.validate()?;
     ensure_customer(conn, input.customer_id)?;
+    item_service::check_order_lines(conn, Some(id), &input.items, input.status.takes_stock())?;
     let totals = input.totals();
     let tx = conn.unchecked_transaction()?;
     let n = tx.execute(
@@ -399,7 +415,25 @@ pub fn update(conn: &Connection, id: i64, input: &OrderInput) -> Result<()> {
     Ok(())
 }
 
+/// Confirming or paying an order needs its batches to have the stock.
 pub fn set_status(conn: &Connection, id: i64, status: OrderStatus) -> Result<()> {
+    if status.takes_stock() {
+        let order = get(conn, id)?;
+        if !order.status.takes_stock() {
+            // Messages name the line, since this isn't the order form.
+            item_service::check_order_lines(conn, Some(id), &order.items, true).map_err(
+                |e| match e {
+                    CoreError::Fields(list) => CoreError::Validation(
+                        list.into_iter()
+                            .map(|f| line_message(&f.field, &f.message))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    ),
+                    other => other,
+                },
+            )?;
+        }
+    }
     let n = conn.execute(
         "UPDATE orders SET status = ?1, updated_at = ?2 WHERE id = ?3",
         params![status.as_str(), now_string(), id],
@@ -427,8 +461,9 @@ pub fn delete(conn: &Connection, id: i64) -> Result<()> {
 
 fn write_items(conn: &Connection, order_id: i64, items: &[OrderItem]) -> Result<()> {
     let mut stmt = conn.prepare(
-        "INSERT INTO order_items (order_id, position, description, quantity, unit_price_cents)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO order_items (order_id, position, description, quantity, unit_price_cents,
+                                  item_id, batch_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     )?;
     for (pos, item) in items.iter().enumerate() {
         stmt.execute(params![
@@ -436,10 +471,24 @@ fn write_items(conn: &Connection, order_id: i64, items: &[OrderItem]) -> Result<
             pos as i64,
             item.description.trim(),
             item.quantity,
-            item.unit_price_cents
+            item.unit_price_cents,
+            item.item_id,
+            item.batch_id
         ])?;
     }
     Ok(())
+}
+
+/// `item-2-quantity` + message -> `Line 3: message`
+fn line_message(field: &str, message: &str) -> String {
+    field
+        .strip_prefix("item-")
+        .and_then(|rest| rest.split_once('-'))
+        .and_then(|(n, _)| n.parse::<usize>().ok())
+        .map_or_else(
+            || message.to_string(),
+            |n| format!("Line {}: {message}", n + 1),
+        )
 }
 
 fn ensure_customer(conn: &Connection, id: i64) -> Result<()> {
@@ -476,11 +525,13 @@ mod tests {
                 description: "A".into(),
                 quantity: 2.0,
                 unit_price_cents: 1000,
+                ..Default::default()
             },
             OrderItem {
                 description: "B".into(),
                 quantity: 0.5,
                 unit_price_cents: 333,
+                ..Default::default()
             },
         ];
         let t = compute_totals(&items, 500, 10.0);

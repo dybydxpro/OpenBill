@@ -94,6 +94,7 @@ pub fn show(ctx: &Ctx, snap: &InvoiceSnapshot, version_id: i64) {
                 quantity: format_quantity(i.quantity).into(),
                 price: money(i.unit_price_cents).into(),
                 amount: money(i.line_total_cents()).into(),
+                ..Default::default()
             })
             .collect(),
     ));

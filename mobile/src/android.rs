@@ -2,7 +2,7 @@
 //! one-time "All files access" request that lets us write there, and the
 //! system file picker.
 //!
-//! * Data (database): `Android/data/com.openbilling.app/files` in internal
+//! * Data (database): `Android/data/com.OpenBill.app/files` in internal
 //!   storage. Older versions kept it in app-private storage; it is copied over
 //!   on first start.
 //! * Invoices: saved through the system "Save as" screen, where the user
@@ -21,7 +21,7 @@ mod biometric;
 mod dex;
 mod picker;
 
-const PACKAGE: &str = "com.openbilling.app";
+const PACKAGE: &str = "com.OpenBill.app";
 const DOWNLOAD_DIR: &str = "/storage/emulated/0/Download";
 
 static APP: OnceLock<AndroidApp> = OnceLock::new();
@@ -29,17 +29,17 @@ static APP: OnceLock<AndroidApp> = OnceLock::new();
 pub fn main(app: AndroidApp) {
     let internal = app
         .internal_data_path()
-        .unwrap_or_else(|| PathBuf::from("/data/local/tmp/openbilling"));
+        .unwrap_or_else(|| PathBuf::from("/data/local/tmp/OpenBill"));
     let data_dir = app
         .external_data_path()
         .unwrap_or_else(|| internal.clone());
-    let export_dir = data_dir.join("OpenBilling");
+    let export_dir = data_dir.join("OpenBill");
     if data_dir != internal {
         migrate_database(&internal, &data_dir);
     }
 
     // Panics are written next to the database; pull them with
-    // `adb shell cat /sdcard/Android/data/com.openbilling.app/files/crash.log`.
+    // `adb shell cat /sdcard/Android/data/com.OpenBill.app/files/crash.log`.
     let crash_log = data_dir.join("crash.log");
     std::panic::set_hook(Box::new(move |info| {
         let _ = std::fs::write(&crash_log, format!("{info}\n"));
@@ -114,7 +114,7 @@ fn has_access() -> bool {
         return true;
     }
     // Android 10 and older: plain storage permission, so just try.
-    let probe = Path::new(DOWNLOAD_DIR).join(".openbilling-probe");
+    let probe = Path::new(DOWNLOAD_DIR).join(".OpenBill-probe");
     let ok = std::fs::write(&probe, b"").is_ok();
     let _ = std::fs::remove_file(probe);
     ok

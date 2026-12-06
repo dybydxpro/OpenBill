@@ -12,6 +12,56 @@ export component Icon inherits Image {
     image-fit: contain;
 }
 
+// One soft colour light of the Backdrop. It fades from its colour in the
+// middle to nothing well before its edge, so it reads as blurred light rather
+// than a disc. (transparentize scales the tint's own opacity, which the theme
+// sets per mode.)
+component Orb inherits Rectangle {
+    in property <color> tint;
+    height: self.width;
+    background: @radial-gradient(circle,
+        root.tint 0%, root.tint.transparentize(0.45) 28%, root.tint.transparentize(0.82) 50%, root.tint.transparentize(1.0) 68%);
+}
+
+// The colourful backdrop behind the glass: a base tint washing into a second
+// one, and three large soft colour orbs. Drawn once behind the whole window,
+// and again behind full-screen overlays such as the invoice preview.
+export component Backdrop inherits Rectangle {
+    background: @linear-gradient(155deg, Theme.bg 0%, Theme.bg 40%, Theme.bg-wash 100%);
+    property <length> span: max(root.width, root.height);
+
+    Orb {   // top left
+        tint: Theme.orb-1;
+        width: root.span * 0.95;
+        x: root.width * 0.06 - self.width / 2;
+        y: root.height * 0.02 - self.height / 2;
+    }
+    Orb {   // right, a little above the middle
+        tint: Theme.orb-2;
+        width: root.span * 0.75;
+        x: root.width * 0.98 - self.width / 2;
+        y: root.height * 0.42 - self.height / 2;
+    }
+    Orb {   // bottom
+        tint: Theme.orb-3;
+        width: root.span * 0.85;
+        x: root.width * 0.32 - self.width / 2;
+        y: root.height * 1.02 - self.height / 2;
+    }
+}
+
+// A frosted panel: translucent fill that catches the light in its top-left
+// corner, a bright rim and a soft shadow. Cards, lists and the sidebar are
+// all made of it.
+export component GlassPanel inherits Rectangle {
+    background: Theme.glass;
+    border-radius: Theme.radius-lg;
+    border-width: 1px;
+    border-color: Theme.glass-edge;
+    drop-shadow-blur: 28px;
+    drop-shadow-color: Theme.glass-shadow;
+}
+
 export component Btn inherits Rectangle {
     in property <string> text;
     in property <image> icon;
@@ -31,14 +81,15 @@ export component Btn inherits Rectangle {
         return Theme.text;
     };
 
+    // Pills: fully rounded ends (an icon-only button is a circle).
     height: small ? Theme.control-height-sm : Theme.control-height;
     min-width: self.height;
-    border-radius: Theme.radius-sm;
+    border-radius: self.height / 2;
     border-width: kind == "secondary" || filled ? 1px : 0px;
-    border-color: filled && enabled ? Theme.accent-border : Theme.border;
+    border-color: filled && enabled ? Theme.accent-border : Theme.glass-edge;
     background: {
         // Disabled: grey fill with disabled text (see fg).
-        if !enabled { return filled ? Theme.border : (kind == "secondary" ? Theme.surface : transparent); }
+        if !enabled { return filled ? Theme.neutral-soft : (kind == "secondary" ? Theme.glass-soft : transparent); }
         if kind == "primary" {
             return ta.pressed || ta.has-hover ? Theme.primary-hover : Theme.primary;
         }
@@ -46,7 +97,8 @@ export component Btn inherits Rectangle {
             return ta.pressed || ta.has-hover ? Theme.danger-hover : Theme.danger;
         }
         if kind == "secondary" {
-            return ta.pressed ? Theme.neutral-soft : ta.has-hover ? Theme.surface-alt : Theme.surface;
+            // Frosted: a little denser on hover, tinted while pressed.
+            return ta.pressed ? Theme.primary-soft : ta.has-hover ? Theme.glass-strong : Theme.glass-soft;
         }
         if kind == "danger-ghost" {
             return ta.has-hover ? Theme.danger-soft : transparent;
@@ -54,6 +106,10 @@ export component Btn inherits Rectangle {
         return ta.pressed ? Theme.primary-soft-2 : ta.has-hover ? Theme.primary-soft : transparent;
     };
     animate background { duration: 120ms; }
+    // Filled primary buttons glow faintly in their own colour.
+    drop-shadow-blur: kind == "primary" && enabled ? 14px : 0px;
+    drop-shadow-offset-y: 4px;
+    drop-shadow-color: kind == "primary" && enabled ? Theme.primary-glow : transparent;
 
     accessible-role: button;
     accessible-label: root.text;
@@ -88,18 +144,11 @@ export component Btn inherits Rectangle {
     }
 }
 
-export component Card inherits Rectangle {
-    in property <length> pad: 20px;
+export component Card inherits GlassPanel {
+    in property <length> pad: 22px;
     // On narrow screens a parent layout can hand the card less height than its
     // wrapped text needs; never let it shrink below its own content.
     min-height: body.preferred-height;
-    background: Theme.surface;
-    border-radius: Theme.radius;
-    border-width: 1px;
-    border-color: Theme.border;
-    drop-shadow-blur: 6px;
-    drop-shadow-color: Theme.shadow-sm;
-    drop-shadow-offset-y: 1px;
 
     body := VerticalLayout {
         padding: root.pad;
@@ -408,10 +457,12 @@ export component KpiCard inherits Rectangle {
 
     min-width: 160px;
     horizontal-stretch: 1;
-    background: Theme.surface;
-    border-radius: Theme.radius;
+    background: Theme.glass;
+    border-radius: Theme.radius-lg;
     border-width: 1px;
-    border-color: Theme.border;
+    border-color: Theme.glass-edge;
+    drop-shadow-blur: 28px;
+    drop-shadow-color: Theme.glass-shadow;
 
     HorizontalLayout {
         padding: 18px;
@@ -419,9 +470,9 @@ export component KpiCard inherits Rectangle {
         if root.icon.width > 0: VerticalLayout {
             alignment: start;
             Rectangle {
-                width: 40px;
-                height: 40px;
-                border-radius: 10px;
+                width: 42px;
+                height: 42px;
+                border-radius: self.width / 2;
                 background: root.accent-soft;
                 Icon {
                     source: root.icon;
@@ -534,14 +585,16 @@ export component SearchBox inherits Rectangle {
     height: Theme.control-height;
     min-width: 180px;
     horizontal-stretch: 1;
-    border-radius: Theme.radius-sm;
-    background: Theme.surface;
+    border-radius: self.height / 2;
+    background: Theme.glass-strong;
     // Visible focus ring (2px primary), per the accessibility rules.
     border-width: input.has-focus ? 2px : 1px;
-    border-color: input.has-focus ? Theme.primary : Theme.border;
+    border-color: input.has-focus ? Theme.primary : Theme.glass-edge;
+    drop-shadow-blur: 20px;
+    drop-shadow-color: Theme.glass-shadow;
 
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 16px;
         padding-right: 10px;
         spacing: 8px;
         VerticalLayout {
@@ -580,13 +633,13 @@ export component Chip inherits Rectangle {
     in property <bool> active;
     callback clicked();
     height: 32px;
-    width: t.preferred-width + 26px;
-    border-radius: 16px;
+    width: t.preferred-width + 28px;
+    border-radius: self.height / 2;
     background: active
         ? (ta.has-hover ? Theme.primary-hover : Theme.primary)
-        : (ta.has-hover ? Theme.surface-alt : Theme.surface);
+        : (ta.has-hover ? Theme.glass-strong : Theme.glass-soft);
     border-width: 1px;
-    border-color: active ? Theme.accent-border : Theme.border;
+    border-color: active ? Theme.accent-border : Theme.glass-edge;
     animate background { duration: 120ms; }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -610,11 +663,11 @@ export component Toggle inherits Rectangle {
     width: 48px;
     height: 28px;
     border-radius: 14px;
-    background: !enabled ? Theme.border
+    background: !enabled ? Theme.neutral-soft
         : checked ? (ta.has-hover ? Theme.primary-hover : Theme.primary)
-        : (ta.has-hover ? Theme.border : Theme.neutral-soft);
+        : (ta.has-hover ? Theme.glass-strong : Theme.neutral-soft);
     border-width: 1px;
-    border-color: checked && enabled ? Theme.accent-border : Theme.border;
+    border-color: checked && enabled ? Theme.accent-border : Theme.glass-edge;
     animate background { duration: 120ms; }
 
     accessible-role: switch;
@@ -640,11 +693,12 @@ export component Toggle inherits Rectangle {
         x: root.checked ? root.width - self.width - 3px : 3px;
         y: (root.height - self.height) / 2;
         border-radius: 11px;
-        background: Theme.surface;
+        background: Theme.knob;
         border-width: 1px;
-        border-color: Theme.border;
-        drop-shadow-blur: 2px;
-        drop-shadow-color: Theme.shadow-sm;
+        border-color: Theme.accent-border;
+        drop-shadow-blur: 4px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Theme.shadow;
         animate x { duration: 120ms; easing: ease-out; }
     }
 }
@@ -710,12 +764,13 @@ export component Modal inherits Rectangle {
         height: min(root.height - 24px, body.preferred-height);
         x: (root.width - self.width) / 2;
         y: root.sheet ? root.height - self.height : (root.height - self.height) / 2;
-        background: Theme.surface;
+        // Nearly solid: whatever is behind the dialog mustn't fight the text.
+        background: Theme.dialog;
         border-radius: Theme.radius-lg;
         border-bottom-left-radius: root.sheet ? 0px : Theme.radius-lg;
         border-bottom-right-radius: root.sheet ? 0px : Theme.radius-lg;
         border-width: 1px;
-        border-color: Theme.border;
+        border-color: Theme.glass-edge;
         drop-shadow-blur: 30px;
         drop-shadow-color: Theme.shadow-lg;
         drop-shadow-offset-y: root.sheet ? 0px : 8px;
@@ -798,7 +853,7 @@ export component ErrorBanner inherits Rectangle {
     background: Theme.danger-soft;
     border-radius: Theme.radius-sm;
     border-width: 1px;
-    border-color: Theme.danger;
+    border-color: Theme.danger.with-alpha(0.55);
     HorizontalLayout {
         padding: 10px;
         padding-left: 12px;
@@ -827,7 +882,7 @@ export component InfoBanner inherits Rectangle {
     background: tone == "warn" ? Theme.warning-soft : Theme.primary-soft;
     border-radius: Theme.radius-sm;
     border-width: 1px;
-    border-color: tone == "warn" ? Theme.warning : Theme.primary;
+    border-color: (tone == "warn" ? Theme.warning : Theme.primary).with-alpha(0.5);
     HorizontalLayout {
         padding: 12px;
         spacing: 10px;
@@ -853,13 +908,13 @@ export component InfoBanner inherits Rectangle {
 export component RatioBar inherits Rectangle {
     in property <float> ratio;
     in property <color> fill: Theme.primary;
-    height: 6px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: 4px;
     background: Theme.neutral-soft;
     Rectangle {
         x: 0;
         width: parent.width * clamp(root.ratio, 0, 1);
-        border-radius: 3px;
+        border-radius: 4px;
         background: root.fill;
         animate width { duration: 400ms; easing: ease-out; }
     }

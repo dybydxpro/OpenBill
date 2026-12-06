@@ -7,10 +7,10 @@ export component PinSlot inherits Rectangle {
 
     width: 46px;
     height: 56px;
-    border-radius: 12px;
-    background: state == 0 ? Theme.neutral-soft : (state == 3 ? Theme.surface : Theme.primary-soft);
-    border-width: state == 3 || error ? 2px : 0px;
-    border-color: error ? Theme.danger : Theme.primary;
+    border-radius: 14px;
+    background: state == 0 ? Theme.neutral-soft : (state == 3 ? Theme.glass-strong : Theme.primary-soft);
+    border-width: state == 3 || error ? 2px : 1px;
+    border-color: error ? Theme.danger : (state == 3 ? Theme.primary : Theme.glass-edge);
     animate background { duration: 120ms; }
 
     property <bool> cursor-visible: true;
@@ -42,6 +42,6 @@ export component PinSlot inherits Rectangle {
         width: 8px;
         height: 8px;
         border-radius: 4px;
-        background: Theme.border;
+        background: Theme.text-subtle.with-alpha(0.5);
     }
 }

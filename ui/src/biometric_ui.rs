@@ -138,7 +138,7 @@ fn prompt(ctx: &Rc<Ctx>, purpose: &'static str) {
     auth.set_error("".into());
 
     let (title, subtitle, cancel) = match purpose {
-        LOGIN => ("Unlock OpenBilling", "Confirm it's you", "Use PIN"),
+        LOGIN => ("Unlock OpenBill", "Confirm it's you", "Use PIN"),
         _ => (
             "Turn on biometric unlock",
             "Confirm with your fingerprint or face",

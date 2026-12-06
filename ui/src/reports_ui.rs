@@ -242,7 +242,7 @@ fn export(ctx: &Rc<Ctx>) {
         Ok(r) => r,
         Err(e) => return ctx.fail(&e),
     };
-    let name = format!("OpenBilling-report-{}.csv", Local::now().format("%Y-%m-%d"));
+    let name = format!("OpenBill-report-{}.csv", Local::now().format("%Y-%m-%d"));
     // BOM so spreadsheet apps detect UTF-8.
     let csv = format!("\u{feff}{}", report_service::to_csv(&report));
     files::save(

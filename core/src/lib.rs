@@ -1,4 +1,4 @@
-//! OpenBilling core: all business logic, independent of any UI toolkit or
+//! OpenBill core: all business logic, independent of any UI toolkit or
 //! platform. Front-ends (desktop, mobile) hold an [`App`] and call the module
 //! functions with [`App::conn`].
 
@@ -8,6 +8,7 @@ pub mod customer_service;
 pub mod db;
 pub mod error;
 pub mod invoice_service;
+pub mod item_service;
 pub mod logo_service;
 pub mod money;
 pub mod order_service;
@@ -21,8 +22,8 @@ pub use rusqlite;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
-pub const APP_NAME: &str = "OpenBilling";
-pub const DB_FILE: &str = "openbilling.db";
+pub const APP_NAME: &str = "OpenBill";
+pub const DB_FILE: &str = "OpenBill.db";
 
 pub fn app_name() -> &'static str {
     APP_NAME
@@ -66,7 +67,7 @@ impl App {
     /// Replaces all data with the contents of a backup archive.
     ///
     /// The current database is kept next to the live one as
-    /// `openbilling.db.before-restore` until the next restore. Afterwards the
+    /// `OpenBill.db.before-restore` until the next restore. Afterwards the
     /// user must sign in with the PIN that belongs to the backup.
     pub fn restore_backup(&mut self, backup_file: &Path) -> Result<backup_service::BackupManifest> {
         let db_path = self

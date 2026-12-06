@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "OpenBill-mobile"
+version = "0.1.0"
+dependencies = [
+ "app-mobile",
+]
+
+[[package]]
 name = "ab_glyph"
 version = "0.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -277,6 +284,7 @@ dependencies = [
  "app-core",
  "chrono",
  "directories",
+ "image",
  "open",
  "rfd",
  "slint",
@@ -3514,13 +3522,6 @@ dependencies = [
  "app-ui",
  "rfd",
  "winres",
-]
-
-[[package]]
-name = "openbilling-mobile"
-version = "0.1.0"
-dependencies = [
- "app-mobile",
 ]
 
 [[package]]

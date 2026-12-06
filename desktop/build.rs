@@ -4,10 +4,10 @@ fn main() {
         let mut resource = winres::WindowsResource::new();
         resource
             .set_icon("assets/app.ico")
-            .set("ProductName", "OpenBilling")
-            .set("FileDescription", "OpenBilling")
-            .set("InternalName", "OpenBilling")
-            .set("OriginalFilename", "OpenBilling.exe");
+            .set("ProductName", "OpenBill")
+            .set("FileDescription", "OpenBill")
+            .set("InternalName", "OpenBill")
+            .set("OriginalFilename", "OpenBill.exe");
         resource
             .compile()
             .expect("Failed to compile Windows resources");

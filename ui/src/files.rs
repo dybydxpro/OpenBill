@@ -145,15 +145,15 @@ pub struct PendingPick {
 }
 
 impl Platform {
-    /// Desktop defaults: OS data folder (or `OPENBILLING_DATA_DIR`) and native dialogs.
+    /// Desktop defaults: OS data folder (or `OpenBill_DATA_DIR`) and native dialogs.
     #[cfg(feature = "desktop")]
     pub fn desktop() -> Self {
-        let data_dir = std::env::var("OPENBILLING_DATA_DIR")
+        let data_dir = std::env::var("OpenBill_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
-                directories::ProjectDirs::from("com", "OpenBilling", "OpenBilling")
+                directories::ProjectDirs::from("com", "OpenBill", "OpenBill")
                     .map(|d| d.data_dir().to_path_buf())
-                    .unwrap_or_else(|| PathBuf::from("openbilling-data"))
+                    .unwrap_or_else(|| PathBuf::from("OpenBill-data"))
             });
         Self {
             data_dir,
@@ -283,7 +283,7 @@ fn save_dir(ctx: &Ctx, app_folder: &Path) -> PathBuf {
         (public.request_access)();
         ctx.toast(
             "info",
-            "Allow “All files access” for OpenBilling so files can be saved to Download. Saved in the app folder for now.",
+            "Allow “All files access” for OpenBill so files can be saved to Download. Saved in the app folder for now.",
         );
     }
     app_folder.to_path_buf()
@@ -314,12 +314,12 @@ fn pick_places(ctx: &Ctx, app_folder: &Path) -> Vec<(String, PathBuf)> {
                 (public.request_access)();
                 ctx.toast(
                     "info",
-                    "Allow “All files access” for OpenBilling to browse your phone's storage. Showing the OpenBilling folder for now.",
+                    "Allow “All files access” for OpenBill to browse your phone's storage. Showing the OpenBill folder for now.",
                 );
             }
         }
     }
-    places.push(("OpenBilling".to_string(), app_folder.to_path_buf()));
+    places.push(("OpenBill".to_string(), app_folder.to_path_buf()));
     places
 }
 
@@ -328,9 +328,9 @@ pub fn saved_label(ctx: &Ctx, path: &Path) -> String {
     match &ctx.platform.files {
         FileAccess::Folder(app_folder) => {
             // Relative to internal storage when it's there (e.g.
-            // "Documents/Backups/x.obbackup"); the app folder reads "OpenBilling".
+            // "Documents/Backups/x.obbackup"); the app folder reads "OpenBill".
             if let Ok(rest) = path.strip_prefix(app_folder) {
-                return format!("OpenBilling/{}", rest.display()).replace('\\', "/");
+                return format!("OpenBill/{}", rest.display()).replace('\\', "/");
             }
             let storage = ctx
                 .platform
@@ -732,7 +732,7 @@ pub fn preview(ctx: &Ctx, file_name: &str, bytes: &[u8]) {
         #[cfg(feature = "desktop")]
         FileAccess::Native => {
             let result = (|| {
-                let dir = std::env::temp_dir().join("OpenBilling");
+                let dir = std::env::temp_dir().join("OpenBill");
                 std::fs::create_dir_all(&dir)?;
                 let path = dir.join(file_name);
                 std::fs::write(&path, bytes)?;

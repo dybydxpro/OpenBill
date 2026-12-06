@@ -15,7 +15,7 @@ static DEX: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/classes.dex"));
 /// Loader of the embedded .dex (`None` if loading failed, so we don't retry).
 static LOADER: OnceLock<Option<GlobalRef>> = OnceLock::new();
 
-/// Loads the helper class `name` (e.g. `com.openbilling.app.BiometricBridge`)
+/// Loads the helper class `name` (e.g. `com.OpenBill.app.BiometricBridge`)
 /// and registers its native methods. `None` if that fails.
 pub fn load_class(name: &str, natives: &[NativeMethod]) -> Option<GlobalRef> {
     let loader = LOADER

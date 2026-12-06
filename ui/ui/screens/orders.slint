@@ -2,7 +2,7 @@ import { ListView, LineEdit } from "std-widgets.slint";
 import { Theme, Icons } from "../theme.slint";
 import { Api, AppState, OrdersState, OrderForm, OrderView, OrderRow, ItemRow, VersionRow, Forms } from "../globals.slint";
 import {
-    Btn, Card, Field, AreaField, SelectField, FormRow, FormSlot, StatusPill, PageHeader, EmptyState, SearchBox, Chip,
+    Btn, Card, Field, AreaField, GlassPanel, SelectField, FormRow, FormSlot, StatusPill, PageHeader, EmptyState, SearchBox, Chip,
     PageScroll, Modal, ErrorBanner, InfoBanner, Divider, Icon, Label, SectionTitle
 } from "../components/widgets.slint";
 
@@ -148,12 +148,8 @@ export component OrdersPage inherits VerticalLayout {
         }
     }
 
-    Rectangle {
+    GlassPanel {
         vertical-stretch: 1;
-        background: Theme.surface;
-        border-radius: Theme.radius;
-        border-width: 1px;
-        border-color: Theme.border;
         clip: true;
 
         if OrdersState.rows.length == 0: EmptyState {
@@ -204,6 +200,50 @@ component TotalLine inherits HorizontalLayout {
     }
 }
 
+// A line input that shows `value` when the line is created and again each
+// time Rust fills the line from the catalogue (`pick` changes). In between,
+// what the user types stays.
+component LineField inherits Field {
+    in property <string> value;
+    in property <int> pick;
+    init => { self.text = self.value; }
+    changed pick => { self.text = self.value; }
+}
+
+// The same for a drop-down.
+component LineSelect inherits SelectField {
+    in property <int> value;
+    in property <int> pick;
+    init => { self.current-index = self.value; }
+    changed pick => { self.current-index = self.value; }
+}
+
+// Under a line: its batch drop-down and how much stock is left.
+component BatchLine inherits HorizontalLayout {
+    in property <ItemRow> item;
+    in property <int> index;
+    in property <string> key;
+    spacing: 10px;
+    if root.item.has-batches: LineSelect {
+        key: root.key + "batch";
+        preferred-width: 320px;
+        horizontal-stretch: Theme.compact ? 1 : 0;
+        model: root.item.batch-choices;
+        value: root.item.batch-index;
+        pick: root.item.pick;
+        selected(i) => { Api.order-batch-chosen(root.index, i); }
+    }
+    if !Theme.compact && root.item.note != "": Text {
+        text: root.item.note;
+        height: Theme.control-height;
+        vertical-alignment: center;
+        font-size: Theme.font-sm;
+        color: Theme.text-muted;
+        overflow: elide;
+        horizontal-stretch: 1;
+    }
+}
+
 component ItemEditor inherits Rectangle {
     in property <ItemRow> item;
     in property <int> index;
@@ -211,7 +251,8 @@ component ItemEditor inherits Rectangle {
 
     height: layout.preferred-height;
 
-    // Field keys: "order.item-<index>-description" / "-quantity" / "-price".
+    // Field keys: "order.item-<index>-description" / "-quantity" / "-price"
+    // / "-item" / "-batch".
     property <string> key: "order.item-" + root.index + "-";
 
     layout := VerticalLayout {
@@ -222,10 +263,20 @@ component ItemEditor inherits Rectangle {
         // Desktop: one table row. Messages appear under their input.
         if !Theme.compact: HorizontalLayout {
             spacing: 10px;
-            Field {
+            LineSelect {
+                key: root.key + "item";
+                width: 180px;
+                horizontal-stretch: 0;
+                model: OrderForm.item-choices;
+                value: root.item.item-index;
+                pick: root.item.pick;
+                selected(i) => { Api.order-item-chosen(root.index, i); }
+            }
+            LineField {
                 key: root.key + "description";
                 placeholder: "Item or service";
-                text: root.item.description;
+                value: root.item.description;
+                pick: root.item.pick;
                 edited(t) => { Api.order-item-edited(root.index, "description", t); }
             }
             Field {
@@ -237,13 +288,14 @@ component ItemEditor inherits Rectangle {
                 text: root.item.quantity;
                 edited(t) => { Api.order-item-edited(root.index, "quantity", t); }
             }
-            Field {
+            LineField {
                 key: root.key + "price";
                 width: 120px;
                 align: right;
                 placeholder: "0.00";
                 input-type: decimal;
-                text: root.item.price;
+                value: root.item.price;
+                pick: root.item.pick;
                 edited(t) => { Api.order-item-edited(root.index, "price", t); }
             }
             VerticalLayout {
@@ -269,6 +321,12 @@ component ItemEditor inherits Rectangle {
                 }
             }
         }
+        if !Theme.compact && (root.item.has-batches || root.item.note != ""): BatchLine {
+            padding-left: 190px;
+            item: root.item;
+            index: root.index;
+            key: root.key;
+        }
 
         // Phones: the item's fields one under the other, like every form.
         if Theme.compact: VerticalLayout {
@@ -289,11 +347,26 @@ component ItemEditor inherits Rectangle {
                     clicked => { Api.order-remove-item(root.index); }
                 }
             }
-            Field {
+            LineSelect {
+                key: root.key + "item";
+                label: "From your items";
+                model: OrderForm.item-choices;
+                value: root.item.item-index;
+                pick: root.item.pick;
+                selected(i) => { Api.order-item-chosen(root.index, i); }
+            }
+            if root.item.has-batches: BatchLine {
+                item: root.item;
+                index: root.index;
+                key: root.key;
+            }
+            LineField {
                 key: root.key + "description";
                 label: "Item or service *";
                 placeholder: "What you sold";
-                text: root.item.description;
+                hint: root.item.note;
+                value: root.item.description;
+                pick: root.item.pick;
                 edited(t) => { Api.order-item-edited(root.index, "description", t); }
             }
             Field {
@@ -304,12 +377,13 @@ component ItemEditor inherits Rectangle {
                 text: root.item.quantity;
                 edited(t) => { Api.order-item-edited(root.index, "quantity", t); }
             }
-            Field {
+            LineField {
                 key: root.key + "price";
                 label: "Unit price";
                 placeholder: "0.00";
                 input-type: decimal;
-                text: root.item.price;
+                value: root.item.price;
+                pick: root.item.pick;
                 edited(t) => { Api.order-item-edited(root.index, "price", t); }
             }
             HorizontalLayout {
@@ -357,6 +431,11 @@ export component OrderEditPage inherits PageScroll {
         VerticalLayout {
             spacing: 6px;
             Label { text: "Customer *"; }
+            Field {
+                placeholder: "Find by name or phone number";
+                text <=> OrderForm.customer-search;
+                edited => { Api.order-customer-search(); }
+            }
             HorizontalLayout {
                 spacing: 10px;
                 SelectField {
@@ -418,6 +497,7 @@ export component OrderEditPage inherits PageScroll {
         }
         if !Theme.compact: HorizontalLayout {
             spacing: 10px;
+            Label { text: "Item"; width: 180px; }
             Label { text: "Description"; horizontal-stretch: 1; }
             Label { text: "Qty"; width: 84px; horizontal-alignment: right; }
             Label { text: "Unit price"; width: 120px; horizontal-alignment: right; }
@@ -555,7 +635,7 @@ component VersionRowView inherits Rectangle {
         Rectangle {
             width: 36px;
             height: 36px;
-            border-radius: 8px;
+            border-radius: self.width / 2;
             background: root.v.latest ? Theme.primary : Theme.neutral-soft;
             Text {
                 text: "v" + root.v.version;
@@ -616,7 +696,12 @@ component OrderItemsCard inherits Card {
                     horizontal-stretch: 1;
                     spacing: 2px;
                     Text { text: item.description; color: Theme.text; wrap: word-wrap; }
-                    Text { text: item.quantity + " × " + item.price; font-size: Theme.font-sm; color: Theme.text-muted; }
+                    Text {
+                        text: item.quantity + " × " + item.price + (item.note != "" ? " · " + item.note : "");
+                        font-size: Theme.font-sm;
+                        color: Theme.text-muted;
+                        wrap: word-wrap;
+                    }
                 }
                 Text { text: item.amount; font-weight: 600; color: Theme.text; horizontal-alignment: right; }
             }

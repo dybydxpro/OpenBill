@@ -16,6 +16,11 @@ pub struct ItemDraft {
     pub description: String,
     pub quantity: String,
     pub price: String,
+    /// Catalogue item and batch of the line.
+    pub item_id: Option<i64>,
+    pub batch_id: Option<i64>,
+    /// Batches offered for the line, in the order of its batch drop-down.
+    pub batch_ids: Vec<i64>,
 }
 
 #[derive(Default)]
@@ -41,6 +46,8 @@ pub struct Ctx {
     pub draft: RefCell<OrderDraft>,
     pub items_model: Rc<VecModel<ItemRow>>,
     pub customer_ids: RefCell<Vec<i64>>,
+    /// Catalogue items of the order form, after its "Type it in" choice.
+    pub item_choice_ids: RefCell<Vec<i64>>,
     pub template_ids: RefCell<Vec<i64>>,
 
     pub report_customer_ids: RefCell<Vec<i64>>,
@@ -49,6 +56,8 @@ pub struct Ctx {
     pub pending_pick: RefCell<Option<PendingPick>>,
     /// Logo (base64 PNG) of the template being edited.
     pub logo: RefCell<String>,
+    /// Picture (base64 PNG) of the item being edited.
+    pub item_image: RefCell<String>,
     /// Validation messages by field key (see `forms.rs`).
     pub field_errors: RefCell<HashMap<String, String>>,
 }
@@ -65,12 +74,14 @@ impl Ctx {
             draft: RefCell::default(),
             items_model: Rc::new(VecModel::default()),
             customer_ids: RefCell::default(),
+            item_choice_ids: RefCell::default(),
             template_ids: RefCell::default(),
             report_customer_ids: RefCell::default(),
             pending_confirm: RefCell::default(),
             toast_timer: Timer::default(),
             pending_pick: RefCell::default(),
             logo: RefCell::default(),
+            item_image: RefCell::default(),
             field_errors: RefCell::default(),
         })
     }

@@ -47,6 +47,25 @@ const SELECT: &str = "
     FROM customers c
     LEFT JOIN orders o ON o.customer_id = c.id";
 
+/// `c.phone` without the separators people type between digits.
+const PHONE_DIGITS: &str = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(c.phone,
+    ' ', ''), '-', ''), '(', ''), ')', ''), '.', ''), '+', '')";
+
+/// The digits of a search that looks like a phone number, else empty.
+/// Leading zeros (the local trunk prefix) are dropped, so `077…` also finds
+/// numbers saved with a country code (`+94 77…`).
+fn phone_digits(search: &str) -> String {
+    let looks_like_phone = search
+        .trim()
+        .chars()
+        .all(|ch| ch.is_ascii_digit() || " -().+".contains(ch));
+    if !looks_like_phone {
+        return String::new();
+    }
+    let digits: String = search.chars().filter(char::is_ascii_digit).collect();
+    digits.trim_start_matches('0').to_string()
+}
+
 fn map_row(r: &rusqlite::Row) -> rusqlite::Result<Customer> {
     Ok(Customer {
         id: r.get(0)?,
@@ -60,15 +79,19 @@ fn map_row(r: &rusqlite::Row) -> rusqlite::Result<Customer> {
     })
 }
 
+/// Customers whose name, email or phone contains `search`. Phone numbers
+/// match however they were written: `0771234567` finds `077 123-4567`.
 pub fn list(conn: &Connection, search: &str) -> Result<Vec<Customer>> {
     let pattern = format!("%{}%", search.trim());
+    let digits = phone_digits(search);
     let mut stmt = conn.prepare(&format!(
         "{SELECT}
          WHERE c.name LIKE ?1 OR c.email LIKE ?1 OR c.phone LIKE ?1
+            OR (?2 <> '' AND {PHONE_DIGITS} LIKE '%' || ?2 || '%')
          GROUP BY c.id
          ORDER BY c.name COLLATE NOCASE"
     ))?;
-    let rows = stmt.query_map([pattern], map_row)?;
+    let rows = stmt.query_map(params![pattern, digits], map_row)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

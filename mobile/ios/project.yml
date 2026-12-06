@@ -1,22 +1,22 @@
-# XcodeGen spec for the iOS app (run on a Mac): `xcodegen generate && open OpenBilling.xcodeproj`
-# The Rust binary `openbilling-mobile` *is* the app executable; Xcode only
+# XcodeGen spec for the iOS app (run on a Mac): `xcodegen generate && open OpenBill.xcodeproj`
+# The Rust binary `OpenBill-mobile` *is* the app executable; Xcode only
 # packages and signs it.
-name: OpenBilling
+name: OpenBill
 options:
-  bundleIdPrefix: com.openbilling
+  bundleIdPrefix: com.OpenBill
   deploymentTarget:
     iOS: "15.0"
 targets:
-  OpenBilling:
+  OpenBill:
     type: application
     platform: iOS
     sources:
       - path: Assets.xcassets
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.openbilling.app
-        PRODUCT_NAME: OpenBilling
-        EXECUTABLE_NAME: OpenBilling
+        PRODUCT_BUNDLE_IDENTIFIER: com.OpenBill.app
+        PRODUCT_NAME: OpenBill
+        EXECUTABLE_NAME: OpenBill
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Info.plist
@@ -36,5 +36,5 @@ targets:
           PROFILE=$([ "$CONFIGURATION" = "Release" ] && echo release || echo debug)
           FLAG=$([ "$PROFILE" = "release" ] && echo --release || echo "")
           cd "$SRCROOT/../.."
-          cargo build -p openbilling-mobile --target "$TARGET" $FLAG
-          cp "target/$TARGET/$PROFILE/openbilling-mobile" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
+          cargo build -p OpenBill-mobile --target "$TARGET" $FLAG
+          cp "target/$TARGET/$PROFILE/OpenBill-mobile" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"
