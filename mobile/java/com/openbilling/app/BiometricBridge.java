@@ -11,10 +11,9 @@ import android.os.CancellationSignal;
 /**
  * Shows the system biometric prompt for the Rust app.
  *
- * The app is a NativeActivity with no Java code of its own, so this class is
- * compiled to a .dex by mobile/build.rs, loaded at runtime with
- * InMemoryDexClassLoader, and reports back through the native onResult
- * method (registered from Rust).
+ * The UI is Rust running in a NativeActivity. This class is compiled into the
+ * APK by Gradle (mobile/android), loaded through the activity's class loader,
+ * and reports back through the native onResult method (registered from Rust).
  *
  * Only strong biometrics (fingerprint, secure face unlock) are allowed. The
  * PIN in the app stays the fallback, so device credentials are not offered.

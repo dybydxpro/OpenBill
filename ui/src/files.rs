@@ -52,6 +52,9 @@ pub struct GoogleAccess {
     /// `interactive`, the system may show its account chooser and consent
     /// screen; without, it fails instead of asking.
     pub authorize: fn(interactive: bool, done: GoogleTokenDone),
+    /// Drops the system's cached token once the app's access was revoked,
+    /// so connecting again asks Google for a new grant.
+    pub forget: fn(),
 }
 
 /// Outcome of a system file dialog.

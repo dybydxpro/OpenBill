@@ -25,9 +25,8 @@ import java.io.OutputStream;
  *
  * A picker reports through onActivityResult, which NativeActivity ignores. So
  * this headless Fragment is added to the activity: it starts the picker and
- * gets the result. Like BiometricBridge it is compiled to a .dex by
- * mobile/build.rs, loaded with InMemoryDexClassLoader, and reports back
- * through the native onResult method (registered from Rust).
+ * gets the result. Like BiometricBridge it is compiled into the APK by Gradle
+ * and reports back through the native onResult method (registered from Rust).
  *
  * Files are copied on a background thread, because a file from a cloud
  * provider may have to be downloaded first.
@@ -135,11 +134,12 @@ public final class FilePickerBridge extends Fragment {
     }
 
     /**
-     * Keeps this fragment out of the activity's saved state. The system can't
-     * recreate this class (it isn't in the APK), so if Android stopped the app
-     * while a picker was open, restoring the fragment would crash on restart.
+     * Keeps this fragment out of the activity's saved state. A fragment that
+     * Android recreated after stopping the app has lost the dialog it belonged to
+     * (and the Rust side waiting for it), so restoring it would only fail.
+     * GoogleDriveBridge uses it too.
      */
-    private static void installStateGuard(Activity activity) {
+    static void installStateGuard(Activity activity) {
         if (stateGuardInstalled) {
             return;
         }

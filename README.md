@@ -40,9 +40,29 @@ device.
   a 6-month sales chart, and searchable order, invoice and customer lists.
   Reports can be filtered by date range, status and customer, and exported
   to CSV.
-- **Backup and restore.** One `.obbackup` file (a zip with a consistent
-  SQLite snapshot and a manifest). Restoring replaces everything, keeps the
-  previous database as `OpenBill.db.before-restore`, and locks the app.
+- **Backup and restore.** One `.obbackup` file holds everything: a
+  consistent SQLite snapshot (customers, items and batches with their
+  pictures, templates, orders, every invoice version, settings) and a
+  manifest with counts. Settings that belong to one device (backup folder,
+  schedule, Google Drive connection) are left out of backups and kept on
+  restore. Restoring replaces all data, keeps the previous database as
+  `OpenBill.db.before-restore`, and locks the app.
+- **Encrypted backups.** With a backup password set, every backup is
+  encrypted (X25519 + XChaCha20-Poly1305; the key comes from the password
+  through Argon2id). The app keeps only the public half of the key, so it can
+  make backups unattended, but opening one needs the password. Nobody,
+  including the project, can recover a lost backup password.
+- **Automatic backups.** Hourly, every 6 hours, daily, weekly or monthly, to a
+  folder, to Google Drive, or both. They run while the app is open (checked
+  every minute), skip a run when nothing changed, retry after a failure, and
+  keep the newest 5, 10, 30 or 90 automatic backups. Backups saved by hand are
+  never deleted.
+- **Google Drive.** Backups can be uploaded to and restored from a folder
+  named "OpenBill Backups" in the user's own Drive. The app asks only for
+  access to files it created itself (`drive.file`), so it can't see anything
+  else in the Drive, and it uploads only encrypted backups. Desktop signs in
+  through the browser; Android uses the system's Google account (Google Play
+  services). See [Google Drive setup](#google-drive-setup).
 - **Responsive UI.** A sidebar on wide windows. Below 880px wide (phones)
   there is a five-tab bottom bar (Home, Orders, Invoices, Clients, More), and
   the Android Back button navigates inside the app.
@@ -76,14 +96,59 @@ OpenBill_DATA_DIR=./demo-data cargo run -p open-billing
 `cargo run -p app-core --example sample_invoice -- out.pdf` renders a sample
 invoice PDF.
 
-For Android builds, install the Android SDK and NDK and set `ANDROID_HOME` and
-`ANDROID_NDK_ROOT`; the steps are in [mobile/README.md](mobile/README.md#android).
+Android builds use Gradle (`cd mobile/android && ./gradlew installDebug`) and
+need the Android SDK, NDK and a JDK 17; the steps are in
+[mobile/README.md](mobile/README.md#android).
 
 Data location (override with `OpenBill_DATA_DIR`):
 
 - Windows: `%APPDATA%\OpenBill\OpenBill\data`
 - macOS: `~/Library/Application Support/com.OpenBill.OpenBill`
 - Linux: `~/.local/share/OpenBill`
+
+## Google Drive setup
+
+Google only lets registered apps use Drive, and an open-source project can't
+ship one shared client secret. So whoever builds OpenBill registers it once in
+their own Google Cloud project. Without this, the app works as before and the
+Google Drive card says Drive isn't set up.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a
+   project and enable the **Google Drive API** (APIs & Services > Library).
+2. Configure the **OAuth consent screen** (Google Auth Platform > Branding and
+   Audience): app name, support email, and the scope
+   `https://www.googleapis.com/auth/drive.file`. `drive.file` is a
+   non-sensitive scope, so publishing the app to production needs no Google
+   verification. While the app is in "Testing", only the test users you add
+   can sign in, and their access expires after 7 days.
+3. For Windows, macOS and Linux, create a client of type **Desktop app**
+   (Google Auth Platform > Clients > Create client). Pass its client ID and
+   secret at build time or at run time:
+
+   ```sh
+   OPENBILL_GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com \
+   OPENBILL_GOOGLE_CLIENT_SECRET=GOCSPX-... \
+   cargo build --release -p open-billing
+   ```
+
+   Google treats a desktop client's secret as not secret (anyone can extract
+   it from the program); the sign-in is protected by PKCE and a loopback
+   redirect on `127.0.0.1` instead. Keep it out of git anyway. The refresh
+   token is stored in the local database only and is never put in backups.
+
+4. For Android, create a client of type **Android** with package name
+   `com.OpenBill.app` and the SHA-1 fingerprint of the key that signs the
+   APK: one client for the debug key and one for your release key.
+
+   ```sh
+   keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android
+   keytool -list -v -keystore ~/.android/OpenBill-release.keystore -alias OpenBill
+   ```
+
+   Nothing goes into the app: Google Play services recognises the app by its
+   package name and signature. A build signed with a key that has no client
+   gets "This build of OpenBill isn't registered with Google for Drive
+   access". The phone needs Google Play services and a Google account.
 
 ## Template XML
 
@@ -122,7 +187,7 @@ defaults shown above, and unknown elements are ignored.
 - **Windows, macOS, Linux:** supported by the desktop crate (Slint winit
   backend, native file dialogs through `rfd`). Only Windows has been run and
   checked so far.
-- **Android:** built with `cargo apk` and run on the Android emulator. See
+- **Android:** built with Gradle and run on the Android emulator. See
   [mobile/README.md](mobile/README.md). Files go through an OpenBill folder
   instead of a system share sheet.
 - **iOS:** an XcodeGen project is included in `mobile/ios`, but it hasn't been
@@ -130,4 +195,8 @@ defaults shown above, and unknown elements are ignored.
 - PDFs use the built-in PDF fonts, which cover Latin-1 only. Other scripts
   (for example Sinhala, Tamil or the ₹ sign) print as `?` until a TTF font is
   embedded.
-- Backup files are not encrypted.
+- Automatic backups run only while the app is open. There is no background
+  service, so a phone that keeps the app closed makes no automatic backups;
+  the next one runs soon after the app is opened again.
+- Backups made without a backup password are not encrypted. They stay on this
+  device or in the folder you chose; they are never uploaded to Google Drive.

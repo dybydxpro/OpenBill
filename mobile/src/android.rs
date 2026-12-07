@@ -1,6 +1,6 @@
 //! Android specifics: where data lives, the shared Download folder, the
 //! one-time "All files access" request that lets us write there, and the
-//! system file picker.
+//! system file picker and Google Drive sign-in.
 //!
 //! * Data (database): `Android/data/com.OpenBill.app/files` in internal
 //!   storage. Older versions kept it in app-private storage; it is copied over
@@ -19,6 +19,7 @@ use std::sync::OnceLock;
 
 mod biometric;
 mod dex;
+mod google;
 mod picker;
 
 const PACKAGE: &str = "com.OpenBill.app";
@@ -55,6 +56,7 @@ pub fn main(app: AndroidApp) {
     };
     let biometrics = Some(biometric::biometrics());
     let system_files = Some(picker::system_files());
+    let google = Some(google::access());
     if let Err(e) = crate::run(
         data_dir.clone(),
         export_dir,
@@ -62,7 +64,7 @@ pub fn main(app: AndroidApp) {
         Some(downloads),
         biometrics,
         system_files,
-        None,
+        google,
     ) {
         let _ = std::fs::write(data_dir.join("startup-error.log"), e.to_string());
     }

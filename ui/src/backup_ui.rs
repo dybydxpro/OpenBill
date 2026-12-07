@@ -957,7 +957,16 @@ fn disconnect(ctx: &Rc<Ctx>) {
                     }
                 }
                 Some(Google::System(_)) => {
-                    with_drive(ctx, false, |d| d.and_then(|d| d.revoke()), |_, _| {});
+                    with_drive(
+                        ctx,
+                        false,
+                        |d| d.and_then(|d| d.revoke()),
+                        |ctx, _| {
+                            if let Some(g) = &ctx.platform.google {
+                                (g.forget)();
+                            }
+                        },
+                    );
                 }
                 None => {}
             }
@@ -1132,6 +1141,41 @@ mod tests {
         assert!(failed);
         let (text, _) = status_text(Frequency::Daily, &TargetState::default(), at("2026-12-07 10:00:00"));
         assert!(text.starts_with("No automatic backup yet"), "{text}");
+    }
+
+    #[test]
+    fn folder_job_writes_encrypted_backup_and_prunes_old_ones() {
+        let dir = std::env::temp_dir().join(format!("ob-job-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let app = app_core::App::open(&dir.join("data")).unwrap();
+        let key = backup_crypto::set_password(app.conn(), "correct horse", "correct horse").unwrap();
+        let out = dir.join("auto");
+        std::fs::create_dir_all(&out).unwrap();
+        for old in ["2026-01-01 10:00:00", "2026-01-02 10:00:00"] {
+            std::fs::write(out.join(backup_schedule::auto_file_name(at(old))), b"old").unwrap();
+        }
+        std::fs::write(out.join("OpenBill-backup-2026-01-01.obbackup"), b"manual").unwrap();
+
+        let job = BackupJob {
+            snapshot: Snapshot::take(app.conn(), &dir.join("work")).unwrap(),
+            key: Some(key),
+            targets: vec![Target::Folder, Target::Drive],
+            folder: out.clone(),
+            keep: 2,
+            name: backup_schedule::auto_file_name(at("2026-12-07 09:00:00")),
+        };
+        let results = job.run(None);
+        assert_eq!(results[0], (Target::Folder, Ok(())));
+        assert!(results[1].1.as_ref().unwrap_err().contains("isn't connected"));
+
+        let new = out.join(backup_schedule::auto_file_name(at("2026-12-07 09:00:00")));
+        let kind = backup_service::read_kind(&new).unwrap();
+        assert!(matches!(kind, BackupKind::Encrypted { .. }), "{kind:?}");
+        assert!(!out.join(backup_schedule::auto_file_name(at("2026-01-01 10:00:00"))).exists());
+        assert!(out.join(backup_schedule::auto_file_name(at("2026-01-02 10:00:00"))).exists());
+        assert!(out.join("OpenBill-backup-2026-01-01.obbackup").exists(), "manual backups stay");
+        drop(app);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

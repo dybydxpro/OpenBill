@@ -64,6 +64,3 @@ pub fn run(platform: Platform, app: app_core::App) -> Result<(), slint::Platform
 
     ui.run()
 }
-
-#[cfg(test)]
-mod backup_shots;

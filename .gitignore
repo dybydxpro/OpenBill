@@ -29,3 +29,48 @@ mobile-preview-data/
 
 # Packaged builds (APKs etc.)
 dist/
+
+### Android, Gradle and Java (mobile/android, mobile/java) ###
+# Gradle caches and build output
+.gradle/
+.kotlin/
+.gradletasknamecache
+mobile/android/**/build/
+
+# Compiled Java and JVM crash dumps
+*.class
+*.jar
+# ...except the Gradle wrapper: ./gradlew can't run without it
+!gradle-wrapper.jar
+hs_err_pid*
+replay_pid*
+*.hprof
+
+# Built apps (publish them as release assets, not in git)
+*.apk
+*.aab
+*.ap_
+*.idsig
+*.dex
+
+# Signing keys: never commit these
+*.jks
+*.keystore
+
+# Path to the Android SDK on this machine
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Eclipse files written by the VS Code Java extension when it imports the
+# Gradle project
+.classpath
+.project
+.settings/
+.factorypath
+mobile/android/**/bin/

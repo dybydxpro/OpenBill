@@ -203,41 +203,45 @@ export component SettingsPage inherits PageScroll {
                 clicked => { Api.backup-password-edit(true); }
             }
         }
-        if BackupState.password-editing: VerticalLayout {
+        // Kept flat (no wrapping layout) so wrapped text is measured at the
+        // card's width on phones.
+        if BackupState.password-editing && !Theme.compact: HorizontalLayout {
             spacing: 12px;
-            if !Theme.compact: HorizontalLayout {
-                spacing: 12px;
-                Field { label: "Backup password"; input-type: password; text <=> BackupState.new-password; }
-                Field {
-                    label: "Confirm password";
-                    input-type: password;
-                    text <=> BackupState.confirm-password;
-                    accepted => { Api.backup-password-save(); }
-                }
+            Field { label: "Backup password"; input-type: password; text <=> BackupState.new-password; }
+            Field {
+                label: "Confirm password";
+                input-type: password;
+                text <=> BackupState.confirm-password;
+                accepted => { Api.backup-password-save(); }
             }
-            if Theme.compact: VerticalLayout {
-                spacing: 12px;
-                Field { label: "Backup password"; input-type: password; text <=> BackupState.new-password; }
-                Field { label: "Confirm password"; input-type: password; text <=> BackupState.confirm-password; }
+        }
+        if BackupState.password-editing && Theme.compact: Field {
+            label: "Backup password";
+            input-type: password;
+            text <=> BackupState.new-password;
+        }
+        if BackupState.password-editing && Theme.compact: Field {
+            label: "Confirm password";
+            input-type: password;
+            text <=> BackupState.confirm-password;
+        }
+        if BackupState.password-editing: InfoBanner {
+            tone: "warn";
+            text: "Write this password down and keep it safe. If it's lost, encrypted backups can't be opened by you or anyone else. Backups made before a change still need the password they were made with.";
+        }
+        if BackupState.password-editing: HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Btn {
+                text: "Cancel";
+                kind: "secondary";
+                clicked => { Api.backup-password-edit(false); }
             }
-            InfoBanner {
-                tone: "warn";
-                text: "Write this password down and keep it safe. If it's lost, encrypted backups can't be opened by you or anyone else. Backups made before a change still need the password they were made with.";
-            }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 8px;
-                Btn {
-                    text: "Cancel";
-                    kind: "secondary";
-                    clicked => { Api.backup-password-edit(false); }
-                }
-                Btn {
-                    text: BackupState.password-saving ? "Saving…" : "Save password";
-                    icon: Icons.lock;
-                    enabled: !BackupState.password-saving;
-                    clicked => { Api.backup-password-save(); }
-                }
+            Btn {
+                text: BackupState.password-saving ? "Saving…" : "Save password";
+                icon: Icons.lock;
+                enabled: !BackupState.password-saving;
+                clicked => { Api.backup-password-save(); }
             }
         }
     }
@@ -247,28 +251,25 @@ export component SettingsPage inherits PageScroll {
             text: "Automatic backups";
             sub: "Run while OpenBill is open. If one was missed, it runs the next time you open the app. Nothing is saved when nothing changed.";
         }
-        Flickable {
-            height: freq.preferred-height;
-            content-width: freq.preferred-width;
-            interactive: freq.preferred-width > self.width;
-            freq := HorizontalLayout {
-                spacing: 8px;
-                alignment: start;
-                for opt in [
-                    { key: "off", label: "Off" },
-                    { key: "hourly", label: "Hourly" },
-                    { key: "6h", label: "Every 6 hours" },
-                    { key: "daily", label: "Daily" },
-                    { key: "weekly", label: "Weekly" },
-                    { key: "monthly", label: "Monthly" },
-                ]: Chip {
-                    text: opt.label;
-                    active: BackupState.frequency == opt.key;
-                    accessible-role: radio-button;
-                    accessible-label: "Automatic backups: " + opt.label;
-                    accessible-checked: self.active;
-                    clicked => { Api.schedule-frequency(opt.key); }
-                }
+        // One row on wide screens, two on phones.
+        for row in Theme.compact
+            ? [
+                [{ key: "off", label: "Off" }, { key: "hourly", label: "Hourly" }, { key: "6h", label: "Every 6 hours" }],
+                [{ key: "daily", label: "Daily" }, { key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" }],
+            ]
+            : [[
+                { key: "off", label: "Off" }, { key: "hourly", label: "Hourly" }, { key: "6h", label: "Every 6 hours" },
+                { key: "daily", label: "Daily" }, { key: "weekly", label: "Weekly" }, { key: "monthly", label: "Monthly" },
+            ]]: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            for opt in row: Chip {
+                text: opt.label;
+                active: BackupState.frequency == opt.key;
+                accessible-role: radio-button;
+                accessible-label: "Automatic backups: " + opt.label;
+                accessible-checked: self.active;
+                clicked => { Api.schedule-frequency(opt.key); }
             }
         }
         if BackupState.frequency != "off": VerticalLayout {
@@ -414,41 +415,57 @@ export component SettingsPage inherits PageScroll {
                 clicked => { Api.drive-cancel-connect(); }
             }
         }
-        if BackupState.drive-connected: VerticalLayout {
-            spacing: 14px;
-            SettingRow {
-                icon: Icons.shield;
-                title: "Connected";
-                body: BackupState.drive-account;
+        if BackupState.drive-connected: SettingRow {
+            icon: Icons.shield;
+            title: "Connected";
+            body: BackupState.drive-account;
+        }
+        // A row on wide screens; stacked full-width buttons on phones.
+        if BackupState.drive-connected && !Theme.compact: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn {
+                text: "Back up to Drive now";
+                icon: Icons.upload;
+                enabled: !BackupState.busy;
+                clicked => { Api.drive-backup-now(); }
             }
-            Flickable {
-                height: drive-actions.preferred-height;
-                content-width: drive-actions.preferred-width;
-                interactive: drive-actions.preferred-width > self.width;
-                drive-actions := HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    Btn {
-                        text: "Back up to Drive now";
-                        icon: Icons.upload;
-                        enabled: !BackupState.busy;
-                        clicked => { Api.drive-backup-now(); }
-                    }
-                    Btn {
-                        text: "Restore from Drive…";
-                        icon: Icons.download;
-                        kind: "secondary";
-                        enabled: !BackupState.busy;
-                        clicked => { Api.drive-restore(); }
-                    }
-                    Btn {
-                        text: "Disconnect";
-                        icon: Icons.close;
-                        kind: "ghost";
-                        enabled: !BackupState.busy;
-                        clicked => { Api.drive-disconnect(); }
-                    }
-                }
+            Btn {
+                text: "Restore from Drive…";
+                icon: Icons.download;
+                kind: "secondary";
+                enabled: !BackupState.busy;
+                clicked => { Api.drive-restore(); }
+            }
+            Btn {
+                text: "Disconnect";
+                icon: Icons.close;
+                kind: "ghost";
+                enabled: !BackupState.busy;
+                clicked => { Api.drive-disconnect(); }
+            }
+        }
+        if BackupState.drive-connected && Theme.compact: VerticalLayout {
+            spacing: 8px;
+            Btn {
+                text: "Back up to Drive now";
+                icon: Icons.upload;
+                enabled: !BackupState.busy;
+                clicked => { Api.drive-backup-now(); }
+            }
+            Btn {
+                text: "Restore from Drive…";
+                icon: Icons.download;
+                kind: "secondary";
+                enabled: !BackupState.busy;
+                clicked => { Api.drive-restore(); }
+            }
+            Btn {
+                text: "Disconnect";
+                icon: Icons.close;
+                kind: "ghost";
+                enabled: !BackupState.busy;
+                clicked => { Api.drive-disconnect(); }
             }
         }
     }
