@@ -1,13 +1,12 @@
-// Prevent console window in addition to Slint window in Windows release builds when, e.g., starting the app via file manager. Ignored on other platforms.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use app_core::App;
+use app_core::DbContext;
 use app_ui::Platform;
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let platform = Platform::desktop();
-    let app = match App::open(&platform.data_dir) {
+    let app = match DbContext::open(&platform.data_dir) {
         Ok(app) => app,
         Err(e) => {
             rfd::MessageDialog::new()

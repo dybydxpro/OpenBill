@@ -71,8 +71,8 @@ device.
 
 | Crate      | Purpose |
 |------------|---------|
-| `core/`    | All business logic, with no UI code: `auth`, `templates`, `customers`, `items`, `orders`, `invoices`, `pdf`, `reports`, `backup`. Front-ends hold an `app_core::App` and call these modules. |
-| `ui/`      | The Slint UI (`ui/ui/`) and the Rust controllers that connect it to `core` (`ui/src/*_ui.rs`), shared by every platform. `files.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile (Android uses its system picker for logos and invoice PDFs). |
+| `core/`    | All business logic, with no UI code, in layers under `core/src/`: `data/` (`DbContext`, migrations, seeding), `models/` (stored entities such as `Customer`, `Order`, `InvoiceTemplate`), `dto/` (form inputs, filters, summaries and reports), `repositories/` (all SQL, crate-private), `middlewares/` (PIN guard and lockout, crate-private), `services/` (`CustomerService`, `OrderService`, `BackupService`, … — the public API) and `libraries/` (money, dates, PDF rendering, backup encryption, Google Drive). Front-ends open a `DbContext` and call the services. |
+| `ui/`      | The Slint UI (`ui/ui/`, the View) and its Rust side (`ui/src/`), shared by every platform and laid out as MVVM: `viewmodels/` (one per screen; they call only `core` services), `services/` (navigation, files, Google Drive, backup jobs), `middlewares/` (Back-key handling, session checks), `libraries/` (mapping core data to Slint rows, background work) and `models/` (shared state and the `Platform` description). `services/FileService.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile (Android uses its system picker for logos and invoice PDFs). |
 | `desktop/` | Windows, macOS and Linux launcher (`cargo run -p open-billing`). |
 | `mobile/`  | Android and iOS entry points and packaging. See [mobile/README.md](mobile/README.md). |
 

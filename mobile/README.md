@@ -232,9 +232,9 @@ setup keeps working.)
    [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE_PASSWORD", "your-password", "User")
    ```
 
-   The key alias is `OpenBill`; set `OPENBILL_KEY_ALIAS` (and
-   `OPENBILL_KEY_PASSWORD` if the key's password differs from the
-   keystore's) for another key.
+   A keystore with one key needs nothing else. If it holds several keys, set
+   `OPENBILL_KEY_ALIAS` to the one to use (and `OPENBILL_KEY_PASSWORD` if the
+   key's password differs from the keystore's).
 
 3. Back up the keystore file and its password. Android installs an update
    over an existing install only if both are signed with the same key. With a

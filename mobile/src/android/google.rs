@@ -1,15 +1,8 @@
-//! Google Drive access through Google Play services.
-//!
-//! `java/.../GoogleDriveBridge.java` asks Play services for a token for the
-//! Drive "files this app created" permission and reports back through its
-//! native `onResult` method, implemented below. Requests can overlap (a
-//! scheduled upload while the user connects), so each one has an id.
-
 use app_ui::{GoogleAccess, GoogleTokenDone};
+use jni::JNIEnv;
 use jni::NativeMethod;
 use jni::objects::{GlobalRef, JClass, JString, JValue};
 use jni::sys::{jint, jlong};
-use jni::JNIEnv;
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -19,9 +12,7 @@ use super::{dex, with_env};
 
 const BRIDGE_CLASS: &str = "com.OpenBill.app.GoogleDriveBridge";
 
-/// The loaded bridge class (`None` if loading failed, so we don't retry).
 static BRIDGE: OnceLock<Option<GlobalRef>> = OnceLock::new();
-/// Callbacks of the requests waiting for Play services, by id.
 static PENDING: Mutex<Option<HashMap<i64, GoogleTokenDone>>> = Mutex::new(None);
 static NEXT_ID: AtomicI64 = AtomicI64::new(1);
 
@@ -94,8 +85,6 @@ fn finish(id: i64, result: Result<String, String>) {
     }
 }
 
-/// `GoogleDriveBridge.onResult(long, int, String)`, called on Android's UI
-/// thread. The callback only starts work on another thread.
 extern "system" fn on_result(
     mut env: JNIEnv,
     _class: JClass,

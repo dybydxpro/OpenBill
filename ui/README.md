@@ -25,6 +25,12 @@ Slint front-end shared by the desktop (`../desktop`) and mobile (`../mobile`) ap
 - `ui/` – Slint markup: `theme.slint` (design tokens and icons), `globals.slint`
   (data structs, state and the `Api` callbacks), `components/`, `screens/`, and
   `windows/MainWindow.slint` (shell, navigation and dialogs).
-- `src/` – one controller per area (`auth_ui`, `orders_ui`, `templates_ui`, …).
-  Each registers its `Api` callbacks and calls into `app-core`.
-- `src/files.rs` – the only platform-specific part: native dialogs (`desktop` feature; each kind of file reopens the folder used last) or an export folder plus an in-app file picker (mobile). On Android, logos and invoice PDFs go through the system file picker instead (`SystemFiles`).
+- `assets/app-icon.png` – the app icon (`Icons.app`), used for the window
+  icon and the brand marks. The Windows, Android and iOS icons are made from
+  the same picture.
+- `src/` – the ViewModel side of MVVM. `viewmodels/` has one class per screen
+  (`AuthViewModel`, `OrdersViewModel`, `TemplatesViewModel`, …); each registers
+  its `Api` callbacks and calls `app-core` services only. `services/`,
+  `middlewares/`, `libraries/` and `models/` hold what they share, one class
+  per file.
+- `src/services/FileService.rs` – the only platform-specific part: native dialogs (`desktop` feature; each kind of file reopens the folder used last) or an export folder plus an in-app file picker (mobile). On Android, logos and invoice PDFs go through the system file picker instead (`SystemFiles`).

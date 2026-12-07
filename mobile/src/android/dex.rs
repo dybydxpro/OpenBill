@@ -1,16 +1,8 @@
-//! The app's Java helpers (`java/`), compiled into the APK by Gradle
-//! (`mobile/android`).
-//!
-//! Threads that Rust attaches to the JVM only see system classes through
-//! `FindClass`, so the helpers are loaded through the activity's class loader.
-
 use jni::NativeMethod;
 use jni::objects::{GlobalRef, JClass, JValue};
 
 use super::with_env;
 
-/// Loads the helper class `name` (e.g. `com.OpenBill.app.BiometricBridge`)
-/// and registers its native methods. `None` if that fails.
 pub fn load_class(name: &str, natives: &[NativeMethod]) -> Option<GlobalRef> {
     with_env(|env, activity| {
         let loader = env

@@ -1,5 +1,6 @@
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.KeyStore
 
 plugins {
     id("com.android.application")
@@ -44,14 +45,22 @@ android {
     }
 
     // Release key from the environment, so no path or password is in git
-    // (the same variables the cargo-apk build used).
+    // (the same variables the cargo-apk build used). Like cargo-apk, a
+    // keystore with a single key needs no alias.
     val keystore = System.getenv("CARGO_APK_RELEASE_KEYSTORE")
+    fun onlyAlias(path: String, password: String?): String? = runCatching {
+        val store = KeyStore.getInstance(KeyStore.getDefaultType())
+        File(path).inputStream().use { store.load(it, password?.toCharArray()) }
+        store.aliases().toList().singleOrNull()
+    }.getOrNull()
     signingConfigs {
         if (keystore != null) {
             create("release") {
                 storeFile = file(keystore)
                 storePassword = System.getenv("CARGO_APK_RELEASE_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("OPENBILL_KEY_ALIAS") ?: "OpenBill"
+                keyAlias = System.getenv("OPENBILL_KEY_ALIAS")
+                    ?: onlyAlias(keystore, storePassword)
+                    ?: "OpenBill"
                 keyPassword = System.getenv("OPENBILL_KEY_PASSWORD")
                     ?: System.getenv("CARGO_APK_RELEASE_KEYSTORE_PASSWORD")
             }

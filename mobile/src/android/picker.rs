@@ -1,10 +1,3 @@
-//! The system file picker and "Save as" screen (Storage Access Framework).
-//!
-//! `java/.../FilePickerBridge.java` opens them and reports back through its
-//! native `onResult` method, implemented below. A chosen file is copied into
-//! the app's cache, so the UI reads it like any other file, and no storage
-//! permission is needed.
-
 use app_ui::{SystemFileDone, SystemFileResult, SystemFiles};
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jint;
@@ -16,9 +9,7 @@ use super::{dex, with_env};
 
 const BRIDGE_CLASS: &str = "com.OpenBill.app.FilePickerBridge";
 
-/// The loaded bridge class (`None` if loading failed, so we don't retry).
 static BRIDGE: OnceLock<Option<GlobalRef>> = OnceLock::new();
-/// Callback of the dialog that is open now.
 static PENDING: Mutex<Option<SystemFileDone>> = Mutex::new(None);
 
 pub fn system_files() -> SystemFiles {
@@ -78,7 +69,6 @@ fn save(file_name: &str, mime_type: &str, bytes: &[u8], done: SystemFileDone) {
     });
 }
 
-/// Remembers `done`, then opens the dialog with `start`.
 fn show(
     done: SystemFileDone,
     start: impl FnOnce(&mut JNIEnv, &JObject, &GlobalRef) -> jni::errors::Result<()>,
@@ -89,7 +79,6 @@ fn show(
         ));
         return;
     };
-    // A dialog that never reported back counts as cancelled.
     let previous = PENDING.lock().ok().and_then(|mut p| p.replace(done));
     if let Some(previous) = previous {
         previous(SystemFileResult::Cancelled);
@@ -108,8 +97,6 @@ fn finish(result: SystemFileResult) {
     }
 }
 
-/// `FilePickerBridge.onResult(int, String)`, called on Android's UI thread or
-/// on the bridge's copy thread.
 extern "system" fn on_result(mut env: JNIEnv, _class: JClass, code: jint, value: JString) {
     let value: String = env.get_string(&value).map(Into::into).unwrap_or_default();
     finish(match code {

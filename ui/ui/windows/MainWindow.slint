@@ -128,18 +128,10 @@ component Sidebar inherits GlassPanel {
             padding: 6px;
             padding-bottom: 22px;
             spacing: 10px;
-            Rectangle {
+            Image {
                 width: 38px;
                 height: 38px;
-                border-radius: self.width / 2;
-                background: Theme.primary;
-                border-width: 1px;
-                border-color: Theme.accent-border;
-                Icon {
-                    source: Icons.invoice;
-                    colorize: Theme.on-primary;
-                    size: 20px;
-                }
+                source: Icons.app;
             }
             VerticalLayout {
                 alignment: center;
@@ -202,18 +194,10 @@ component TopBar inherits Rectangle {
         spacing: 10px;
         VerticalLayout {
             alignment: center;
-            Rectangle {
+            Image {
                 width: 32px;
                 height: 32px;
-                border-radius: self.width / 2;
-                background: Theme.primary;
-                border-width: 1px;
-                border-color: Theme.accent-border;
-                Icon {
-                    source: Icons.invoice;
-                    colorize: Theme.on-primary;
-                    size: 17px;
-                }
+                source: Icons.app;
             }
         }
         Text {
@@ -663,7 +647,7 @@ component Shell inherits Rectangle {
 
 export component MainWindow inherits Window {
     title: "OpenBill";
-    icon: @image-url("../../assets/icons/invoice.svg");
+    icon: Icons.app;
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 360px;
