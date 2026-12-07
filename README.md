@@ -96,7 +96,7 @@ OpenBill_DATA_DIR=./demo-data cargo run -p open-billing
 `cargo run -p app-core --example sample_invoice -- out.pdf` renders a sample
 invoice PDF.
 
-Android builds use Gradle (`cd mobile/android && ./gradlew installDebug`) and
+Android builds use cargo-apk (`cd mobile && cargo apk build --release`) and
 need the Android SDK, NDK and a JDK 17; the steps are in
 [mobile/README.md](mobile/README.md#android).
 
@@ -145,10 +145,10 @@ Google Drive card says Drive isn't set up.
    keytool -list -v -keystore ~/.android/OpenBill-release.keystore -alias OpenBill
    ```
 
-   Nothing goes into the app: Google Play services recognises the app by its
-   package name and signature. A build signed with a key that has no client
-   gets "This build of OpenBill isn't registered with Google for Drive
-   access". The phone needs Google Play services and a Google account.
+   Nothing goes into the app: the phone's Google account service recognises
+   the app by its package name and signature. A build signed with a key that
+   has no client gets "This build of OpenBill isn't registered with Google for
+   Drive access". The phone needs Google Play services and a Google account.
 
 ## Template XML
 
@@ -187,7 +187,7 @@ defaults shown above, and unknown elements are ignored.
 - **Windows, macOS, Linux:** supported by the desktop crate (Slint winit
   backend, native file dialogs through `rfd`). Only Windows has been run and
   checked so far.
-- **Android:** built with Gradle and run on the Android emulator. See
+- **Android:** built with cargo-apk and run on the Android emulator. See
   [mobile/README.md](mobile/README.md). Files go through an OpenBill folder
   instead of a system share sheet.
 - **iOS:** an XcodeGen project is included in `mobile/ios`, but it hasn't been

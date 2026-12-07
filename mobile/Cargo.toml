@@ -5,26 +5,58 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# No binaries here: the Android build only needs the library, and a
-# binary can't go into an APK. The iOS executable and the desktop preview live
-# in `launcher/` (package `OpenBill-mobile`).
 autobins = false
 
 [lib]
 name = "OpenBill"
-# cdylib: the Android app (libOpenBill.so). lib: used by `launcher/`.
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
 app-core = { path = "../core" }
 app-ui = { path = "../ui" }
-# Android: only the android-activity backend (it renders with Skia). No
-# desktop window code, extra renderers, accessibility or tray support.
 slint = { version = "1.18.1", default-features = false, features = ["std", "compat-1-2"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
 jni = "0.21"
 
-# Android packaging is done by Gradle in `android/` (it runs cargo for the
-# library, compiles `java/` and adds Google Play services). See README.md.
+[package.metadata.android]
+package = "com.OpenBill.app"
+apk_name = "OpenBill"
+build_targets = ["aarch64-linux-android"]
+resources = "android/res"
+strip = "strip"
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 35
+
+[package.metadata.android.application]
+label = "OpenBill"
+icon = "@mipmap/ic_launcher"
+theme = "@android:style/Theme.Material.Light.NoActionBar"
+
+[package.metadata.android.application.activity]
+config_changes = "orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
+launch_mode = "singleTask"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.USE_BIOMETRIC"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.USE_FINGERPRINT"
+max_sdk_version = 28
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.MANAGE_EXTERNAL_STORAGE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.WRITE_EXTERNAL_STORAGE"
+max_sdk_version = 29
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.READ_EXTERNAL_STORAGE"
+max_sdk_version = 32

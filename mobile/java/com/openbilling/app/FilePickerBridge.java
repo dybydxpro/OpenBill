@@ -20,18 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
-/**
- * Opens the system file picker and the system "Save as" screen for the Rust app.
- *
- * A picker reports through onActivityResult, which NativeActivity ignores. So
- * this headless Fragment is added to the activity: it starts the picker and
- * gets the result. Like BiometricBridge it is compiled into the APK by Gradle
- * and reports back through the native onResult method (registered from Rust).
- *
- * Files are copied on a background thread, because a file from a cloud
- * provider may have to be downloaded first.
- */
-@SuppressWarnings("deprecation") // android.app.Fragment: the kind a plain Activity supports.
+@SuppressWarnings("deprecation")
 public final class FilePickerBridge extends Fragment {
 
     static final int OK = 0;
@@ -40,30 +29,21 @@ public final class FilePickerBridge extends Fragment {
 
     private static final String TAG = "OpenBill.file-picker";
     private static final int REQUEST = 1;
-    /** Where Activity saves its fragments (Activity.FRAGMENTS_TAG). */
     private static final String FRAGMENTS_STATE = "android:fragments";
 
-    /**
-     * Implemented in Rust (mobile/src/android/picker.rs). Called once per
-     * dialog. OK: the path of the copy (open) or the saved file's name (save).
-     * ERROR: a message.
-     */
     private static native void onResult(int code, String value);
 
     private static boolean stateGuardInstalled;
 
     private ContentResolver resolver;
     private Intent intent;
-    /** Open: folder that receives the copy of the chosen file. */
     private File copyDir;
-    /** Save: the file's content and suggested name. */
     private byte[] bytes;
     private String fileName;
     private boolean finished;
 
     public FilePickerBridge() {}
 
-    /** Lets the user choose a file of one of {@code mimeTypes}. Safe to call from any thread. */
     public static void open(Activity activity, String[] mimeTypes) {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -77,7 +57,6 @@ public final class FilePickerBridge extends Fragment {
         show(activity, picker);
     }
 
-    /** Lets the user choose where to save {@code data}. Safe to call from any thread. */
     public static void save(Activity activity, String fileName, String mimeType, byte[] data) {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -90,7 +69,6 @@ public final class FilePickerBridge extends Fragment {
         show(activity, picker);
     }
 
-    /** "image/png" + "image/jpeg" -> "image/*", so photo apps are offered too. */
     private static String commonType(String[] mimeTypes) {
         if (mimeTypes.length == 1) {
             return mimeTypes[0];
@@ -133,12 +111,6 @@ public final class FilePickerBridge extends Fragment {
         });
     }
 
-    /**
-     * Keeps this fragment out of the activity's saved state. A fragment that
-     * Android recreated after stopping the app has lost the dialog it belonged to
-     * (and the Rust side waiting for it), so restoring it would only fail.
-     * GoogleDriveBridge uses it too.
-     */
     static void installStateGuard(Activity activity) {
         if (stateGuardInstalled) {
             return;
@@ -194,7 +166,6 @@ public final class FilePickerBridge extends Fragment {
         }, "OpenBill-file").start();
     }
 
-    /** Copies the chosen file into the cache and returns the copy's path. */
     private String copyIn(Uri uri) throws IOException {
         File[] old = copyDir.listFiles();
         if (old != null) {
@@ -221,7 +192,6 @@ public final class FilePickerBridge extends Fragment {
         return copy.getAbsolutePath();
     }
 
-    /** Writes the file to the place the user chose and returns its name. */
     private String writeOut(Uri uri) throws IOException {
         try {
             OutputStream out = resolver.openOutputStream(uri, "w");
@@ -232,11 +202,9 @@ public final class FilePickerBridge extends Fragment {
                 dst.write(bytes);
             }
         } catch (IOException | RuntimeException e) {
-            // Don't leave an empty file behind.
             try {
                 DocumentsContract.deleteDocument(resolver, uri);
             } catch (Throwable ignored) {
-                // Not every provider can delete; the error below matters more.
             }
             throw e;
         }
@@ -253,7 +221,6 @@ public final class FilePickerBridge extends Fragment {
                 }
             }
         } catch (Throwable ignored) {
-            // Some providers can't answer; the fallback is fine.
         }
         return fallback;
     }
@@ -265,7 +232,6 @@ public final class FilePickerBridge extends Fragment {
                 fm.beginTransaction().remove(this).commitAllowingStateLoss();
             }
         } catch (Throwable ignored) {
-            // Already gone.
         }
     }
 

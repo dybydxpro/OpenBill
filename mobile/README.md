@@ -9,8 +9,9 @@ points and the packaging files.
 | `src/lib.rs` | `android_main` (Android entry point) and `run()` shared by all platforms |
 | `launcher/` | Package `OpenBill-mobile`: the iOS executable. On Windows, macOS or Linux it opens a phone-sized preview. Kept separate because the APK only holds the library |
 | `src/android.rs`, `src/android/*.rs` | Android storage access, the biometric prompt, the system file picker and Google Drive sign-in (JNI) |
-| `java/` | `BiometricBridge.java`, `FilePickerBridge.java` and `GoogleDriveBridge.java`, compiled into the APK and loaded through the activity's class loader (`src/android/dex.rs`) |
-| `android/` | Gradle project that builds the APK: `app/build.gradle.kts` (runs cargo, Google Play services), `app/src/main/AndroidManifest.xml`, and the launcher icons in `res/` |
+| `java/` | `BiometricBridge.java`, `FilePickerBridge.java` and `GoogleDriveBridge.java`. They use only the Android framework. `build.rs` compiles them to a .dex that the library embeds and loads with `InMemoryDexClassLoader` (`src/android/dex.rs`) |
+| `android/res/` | Launcher icons for the APK |
+| `Cargo.toml` | Besides the crate, the APK settings for cargo-apk (`[package.metadata.android]`: package name, permissions, SDK levels) |
 | `ios/` | XcodeGen project, `Info.plist` and app icon for iOS |
 
 ## How mobile differs from desktop
@@ -59,12 +60,14 @@ points and the packaging files.
   NativeActivity, so `java/BiometricBridge.java` shows the system prompt and
   reports back to Rust. iOS (Face ID / Touch ID) is not implemented yet.
 - **Google Drive (Android):** sign-in goes through the phone's Google
-  account with Google Play services (`java/GoogleDriveBridge.java`, which
-  uses `AuthorizationClient`). The first time, Google shows its account
-  chooser and asks the user to allow access to "files created by OpenBill".
-  After that, tokens come silently, so automatic backups upload without
-  asking. The app stores no Google password or refresh token. Phones without
-  Google Play services can still back up to a folder.
+  account with Android's `AccountManager` (`java/GoogleDriveBridge.java`), so
+  no Google library is bundled. The first time, Android's account chooser
+  opens and Google asks the user to allow access to "files created by
+  OpenBill". After that, tokens come silently, so automatic backups upload
+  without asking. The app stores no Google password or refresh token, only
+  the name of the chosen account. Disconnecting forgets the account, so the
+  next connect asks again. Phones without Google Play services (which
+  provides Google accounts) can still back up to a folder.
 
 ## Preview on a computer
 
@@ -75,61 +78,60 @@ OpenBill_DATA_DIR=./demo-data cargo run -p OpenBill-mobile
 
 ## Android
 
-The APK is built by Gradle from `android/`. Gradle runs cargo to build the
-Rust library (`libOpenBill.so`) with the NDK's compilers, compiles the Java
-bridges in `java/`, and adds Google Play services for Google Drive sign-in.
+The APK is built by cargo-apk, with no Gradle. `build.rs` compiles the Java
+bridges in `java/` with `javac` and the SDK's `d8` into a .dex that is
+embedded in the Rust library (`libOpenBill.so`), and cargo-apk packages that
+library with the manifest it writes from `[package.metadata.android]` in
+`Cargo.toml` and the icons in `android/res/`. The bridges use only the Android
+framework, so nothing else goes into the APK.
 
 One-time setup:
 
-1. Install the Rust targets (the emulator one only if you use the emulator):
+1. Install the Rust targets (the emulator one only if you use the emulator)
+   and `cargo-apk`:
 
    ```sh
    rustup target add aarch64-linux-android     # phones
    rustup target add x86_64-linux-android      # emulator
+   cargo install cargo-apk
    ```
 
 2. Install the Android SDK (Android Studio, or `sdkmanager`) with
    `platforms;android-35`, build-tools, and `ndk;29.0.14206865`
    (Android Studio: SDK Manager > SDK Tools > NDK (Side by side)), plus a
-   JDK 17 or newer (`JAVA_HOME` set). NDK 29 supports API levels up to 35, so
-   the app targets API 35.
+   JDK 17 or newer (`JAVA_HOME` set, or `javac` on PATH). NDK 29 supports API
+   levels up to 35, so the app targets API 35. `cargo-apk` ignores SDK
+   platform folders it can't parse, such as `android-36.1`.
 
-3. Tell Gradle where the SDK is: set `ANDROID_HOME`, or put
-   `sdk.dir=/path/to/Android/Sdk` in `android/local.properties` (git ignores
-   that file; Android Studio writes it when you open `mobile/android`).
+3. Set the environment variables. `cargo apk` fails with
+   `Android NDK is not found` if `ANDROID_NDK_ROOT` is missing.
 
    Linux / macOS (add to your shell profile):
 
    ```sh
    export ANDROID_HOME=$HOME/Android/Sdk
+   export ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/29.0.14206865
    ```
 
-   Windows (PowerShell, persists for your user; then open a new terminal):
+   Windows (PowerShell, persists for your user):
 
    ```powershell
-   [Environment]::SetEnvironmentVariable("ANDROID_HOME", "$env:LOCALAPPDATA\Android\Sdk", "User")
+   $sdk = "$env:LOCALAPPDATA\Android\Sdk"
+   [Environment]::SetEnvironmentVariable("ANDROID_HOME", $sdk, "User")
+   [Environment]::SetEnvironmentVariable("ANDROID_NDK_ROOT", "$sdk\ndk\29.0.14206865", "User")
    ```
 
-   `cargo` must be on the `PATH` of whatever runs Gradle. A terminal has it;
-   Android Studio started from a desktop shortcut may not.
+   Open a **new** terminal (restart VS Code if you use its terminal) so the
+   variables take effect. Check with `echo $env:ANDROID_NDK_ROOT`.
 
-Build and install (run these in `mobile/android`; on Windows use
-`.\gradlew.bat` instead of `./gradlew`):
+Build and install (run these in `mobile/`):
 
 ```sh
-./gradlew installDebug                      # phone over USB (arm64)
-./gradlew installDebug -PrustAbis=x86_64    # emulator
-./gradlew assembleDebug                     # debug APK in app/build/outputs/apk/debug/
-./gradlew assembleRelease                   # release APK in app/build/outputs/apk/release/
+cargo apk run                                  # phone over USB (arm64)
+cargo apk run --target x86_64-linux-android    # emulator
+cargo apk build                                # debug APK in target/debug/apk/
+cargo apk build --release                      # release APK in target/release/apk/OpenBill.apk
 ```
-
-`install*` only installs; start the app from its icon or with
-`adb shell am start -n com.OpenBill.app/android.app.NativeActivity`. The
-first run downloads Gradle, the Android Gradle plugin and Google Play
-services. `-PrustAbis` picks the ABIs (default `arm64-v8a`; for both,
-`-PrustAbis=arm64-v8a,x86_64`). Each ABI is a complete Rust build. 32-bit
-ARM (armeabi-v7a) isn't supported: Slint's Skia renderer has no prebuilt
-binaries for it, and Google Play requires 64-bit builds anyway.
 
 Google Drive backups need an Android OAuth client in Google Cloud for the key
 that signs the APK; see [Google Drive setup](../README.md#google-drive-setup).
@@ -167,23 +169,21 @@ Everything else works without it.
    adb devices          # lists emulator-5554   device
    ```
 
-3. Build and install the app (in `mobile/android`), then start it from its
-   icon:
+3. Build, install and start the app (in `mobile/`):
 
    ```sh
-   ./gradlew installDebug -PrustAbis=x86_64      # debug build
-   ./gradlew installRelease -PrustAbis=x86_64    # release build, signed with your key
+   cargo apk run --target x86_64-linux-android            # debug build
+   cargo apk run --release --target x86_64-linux-android  # release build, signed with your key
    ```
 
-   `-PrustAbis=x86_64` is required: the emulator is x86_64, and a plain build
-   is arm64 only. The first x86_64 build compiles everything for that
+   The `--target` is required: the emulator is x86_64, and a plain build is
+   arm64 only. The first x86_64 build compiles everything for that
    architecture and takes several minutes; later runs only rebuild what
    changed.
 
 If the install fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`, the emulator
-already has a build signed with another key (debug and release builds use
-different keys, and builds made with cargo-apk before the move to Gradle may
-differ too). Remove it first; this also deletes the app's data on the
+already has a build signed with the other key (debug and release builds use
+different keys). Remove it first; this also deletes the app's data on the
 emulator:
 
 ```sh
@@ -198,15 +198,15 @@ command when the app's prompt appears.
 ### Release signing key
 
 Debug builds are signed with `~/.android/debug.keystore` automatically, but
-release builds need your own key. Without one, `assembleRelease` makes an
-unsigned APK (`app-release-unsigned.apk`) that Android won't install. Create
-the key once, outside the repository, and pass it to Gradle through
-environment variables, so no key path or password ends up in git. (The
-variable names are the ones the earlier cargo-apk build used, so an existing
-setup keeps working.)
+release builds need your own key. Without one, `cargo apk build --release`
+compiles everything and then stops with
+`Configure a release keystore via [package.metadata.android.signing.release]`.
+Create the key once, outside the repository, and pass it to cargo-apk through
+environment variables, so no key path or password ends up in git.
 
 1. Create the keystore (`keytool` comes with the JDK). It asks for a
-   password.
+   password. Use **letters and digits only**: on Windows the password is
+   passed through `apksigner.bat`, which mangles `%`, `^`, `&` and `!`.
 
    ```sh
    keytool -genkeypair -keystore ~/.android/OpenBill-release.keystore -storetype PKCS12 -alias OpenBill -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBill"
@@ -216,7 +216,8 @@ setup keeps working.)
    keytool -genkeypair -keystore "$env:USERPROFILE\.android\OpenBill-release.keystore" -storetype PKCS12 -alias OpenBill -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=OpenBill"
    ```
 
-2. Set both variables.
+2. Set **both** variables (cargo-apk refuses a release keystore without its
+   password).
 
    Linux / macOS (add to your shell profile):
 
@@ -232,21 +233,27 @@ setup keeps working.)
    [Environment]::SetEnvironmentVariable("CARGO_APK_RELEASE_KEYSTORE_PASSWORD", "your-password", "User")
    ```
 
-   A keystore with one key needs nothing else. If it holds several keys, set
-   `OPENBILL_KEY_ALIAS` to the one to use (and `OPENBILL_KEY_PASSWORD` if the
-   key's password differs from the keystore's).
-
 3. Back up the keystore file and its password. Android installs an update
    over an existing install only if both are signed with the same key. With a
    new key, users have to uninstall first, which deletes the app's database.
    Google Drive is tied to the key too (step 4 of
    [Google Drive setup](../README.md#google-drive-setup)).
 
-**Size and build time.** SIZE_NOTE The first build compiles every
-dependency for Android and takes several minutes (more for release, which
-uses LTO). After that only changed crates rebuild, so keep the workspace
-`target/` folder between builds. Gradle strips debug sections from the
-library when it packages the APK.
+Then run `cargo apk build --release` again. Compiled code is cached, so
+after a failed signing step only the packaging runs again.
+
+`build_targets` in `Cargo.toml` is arm64 (`aarch64-linux-android`) only, which
+covers phones. Each extra ABI is a complete second build and doubles the APK,
+so x86_64 (emulator, some Chromebooks) is built only when you pass
+`--target x86_64-linux-android`; add it to `build_targets` if a release
+should include it. 32-bit ARM (armeabi-v7a) isn't supported: Slint's Skia
+renderer has no prebuilt binaries for it, and Google Play requires 64-bit
+builds anyway.
+
+**Size and build time.** __SIZE__ The first build compiles every dependency
+for Android and takes several minutes (more for `--release`, which uses LTO).
+After that only changed crates rebuild, so keep the `target/` folder between
+builds.
 
 If the app closes on start, read
 `adb shell cat /sdcard/Android/data/com.OpenBill.app/files/crash.log`.
