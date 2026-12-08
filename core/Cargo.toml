@@ -7,15 +7,23 @@ license.workspace = true
 [dependencies]
 argon2 = "0.6.0"
 base64 = "0.22"
+chacha20poly1305 = "0.11"
 chrono = "0.4.45"
 getrandom = "0.4"
+hkdf = "0.13"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 printpdf = "0.7"
 quick-xml = { version = "0.42.0", features = ["serialize"] }
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11"
 thiserror = "2.0.21"
+# HTTPS for Google Drive. rustls with the `ring` provider: pure Rust plus a
+# little C that the Android NDK compiles, no CMake or OpenSSL needed.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+x25519-dalek = { version = "3", features = ["static_secrets"] }
 zip = { version = "9.8.2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]

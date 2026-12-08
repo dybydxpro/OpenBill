@@ -206,21 +206,10 @@ export component AuthScreen inherits Rectangle {
                 HorizontalLayout {
                     spacing: 12px;
                     alignment: start;
-                    Rectangle {
+                    Image {
                         width: 46px;
                         height: 46px;
-                        border-radius: self.width / 2;
-                        background: Theme.primary;
-                        border-width: 1px;
-                        border-color: Theme.accent-border;
-                        drop-shadow-blur: 14px;
-                        drop-shadow-offset-y: 4px;
-                        drop-shadow-color: Theme.primary-glow;
-                        Icon {
-                            source: Icons.invoice;
-                            colorize: Theme.on-primary;
-                            size: 24px;
-                        }
+                        source: Icons.app;
                     }
                     Text {
                         text: "OpenBill";

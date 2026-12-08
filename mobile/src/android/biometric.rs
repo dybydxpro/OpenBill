@@ -1,10 +1,3 @@
-//! Fingerprint / face unlock through Android's BiometricPrompt.
-//!
-//! BiometricPrompt reports through a Java callback class, and this app has no
-//! Java code (NativeActivity). So `java/.../BiometricBridge.java` is loaded
-//! from the embedded .dex (see `dex.rs`) the first time it is needed. Its
-//! native `onResult` method is implemented below.
-
 use app_ui::{BiometricDone, BiometricResult, Biometrics};
 use jni::objects::{GlobalRef, JClass, JString, JValue};
 use jni::sys::jint;
@@ -16,9 +9,7 @@ use super::{dex, with_env};
 
 const BRIDGE_CLASS: &str = "com.OpenBill.app.BiometricBridge";
 
-/// The loaded bridge class (`None` if loading failed, so we don't retry).
 static BRIDGE: OnceLock<Option<GlobalRef>> = OnceLock::new();
-/// Callback of the prompt that is currently open.
 static PENDING: Mutex<Option<BiometricDone>> = Mutex::new(None);
 
 pub fn biometrics() -> Biometrics {
@@ -66,7 +57,6 @@ fn authenticate(title: &str, subtitle: &str, cancel: &str, done: BiometricDone) 
         ));
         return;
     };
-    // A previous prompt that never reported back counts as cancelled.
     let previous = PENDING.lock().ok().and_then(|mut p| p.replace(done));
     if let Some(previous) = previous {
         previous(BiometricResult::Cancelled);
@@ -103,12 +93,8 @@ fn finish(result: BiometricResult) {
     }
 }
 
-/// `BiometricBridge.onResult(int, String)`, called on Android's UI thread.
 extern "system" fn on_result(mut env: JNIEnv, _class: JClass, code: jint, message: JString) {
-    let message: String = env
-        .get_string(&message)
-        .map(Into::into)
-        .unwrap_or_default();
+    let message: String = env.get_string(&message).map(Into::into).unwrap_or_default();
     finish(match code {
         0 => BiometricResult::Success,
         1 => BiometricResult::Cancelled,

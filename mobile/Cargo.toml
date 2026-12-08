@@ -5,41 +5,26 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-# No binaries here: cargo-apk packages every target of this crate, and a
-# binary can't go into an APK. The iOS executable and the desktop preview live
-# in `launcher/` (package `OpenBill-mobile`).
 autobins = false
 
 [lib]
 name = "OpenBill"
-# cdylib: the Android app (libOpenBill.so). lib: used by `launcher/`.
 crate-type = ["cdylib", "lib"]
 
 [dependencies]
 app-core = { path = "../core" }
 app-ui = { path = "../ui" }
-# Android: only the android-activity backend (it renders with Skia). No
-# desktop window code, extra renderers, accessibility or tray support.
 slint = { version = "1.18.1", default-features = false, features = ["std", "compat-1-2"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
 jni = "0.21"
 
-# ---------------------------------------------------------------------------
-# Android packaging (cargo-apk). Run in mobile/:
-#   cargo apk build                                   debug APK for phones (arm64)
-#   cargo apk run --target x86_64-linux-android       debug build on the emulator
-#   cargo apk build --release                         release APK (about 20 MB)
-# ---------------------------------------------------------------------------
 [package.metadata.android]
 package = "com.OpenBill.app"
 apk_name = "OpenBill"
-# Phones only by default (every ABI is a full extra build). The emulator needs
-# `--target x86_64-linux-android`.
 build_targets = ["aarch64-linux-android"]
 resources = "android/res"
-# Drop debug sections from the library inside the APK (debug builds too).
 strip = "strip"
 
 [package.metadata.android.sdk]
@@ -55,7 +40,9 @@ theme = "@android:style/Theme.Material.Light.NoActionBar"
 config_changes = "orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|density|uiMode"
 launch_mode = "singleTask"
 
-# Fingerprint / face unlock (BiometricPrompt; FingerprintManager on Android 9).
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
 [[package.metadata.android.uses_permission]]
 name = "android.permission.USE_BIOMETRIC"
 
@@ -63,7 +50,6 @@ name = "android.permission.USE_BIOMETRIC"
 name = "android.permission.USE_FINGERPRINT"
 max_sdk_version = 28
 
-# Lets the app write to the shared Download folder (granted once in Settings).
 [[package.metadata.android.uses_permission]]
 name = "android.permission.MANAGE_EXTERNAL_STORAGE"
 

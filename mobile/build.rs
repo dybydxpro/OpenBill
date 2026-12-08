@@ -1,10 +1,3 @@
-//! Android only: compiles `java/` (the biometric prompt and file picker
-//! bridges) into `$OUT_DIR/classes.dex`, which `src/android/dex.rs` embeds and
-//! loads at runtime.
-//!
-//! Needs a JDK (`JAVA_HOME`, or `javac`/`java` on PATH) and the Android SDK
-//! (`ANDROID_HOME`) with an `android-35` platform and build-tools (for d8).
-
 use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -85,7 +78,6 @@ fn android_sdk() -> PathBuf {
     fail("Android SDK not found. Set ANDROID_HOME (see mobile/README.md).");
 }
 
-/// Newest `build-tools/<version>` folder that contains d8.
 fn latest_build_tools(sdk: &Path) -> PathBuf {
     let mut versions: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(sdk.join("build-tools"))
         .into_iter()
@@ -117,7 +109,6 @@ fn jdk_tool(name: &str) -> PathBuf {
     }
 }
 
-/// Every file below `dir` with this extension.
 fn collect_files(dir: &Path, extension: &str, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();

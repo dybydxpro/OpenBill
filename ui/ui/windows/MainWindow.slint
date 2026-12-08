@@ -4,7 +4,7 @@ import {
     AppState, AuthState, DashboardState, OrdersState, OrderForm, OrderView, InvoicesState,
     CustomersState, TemplatesState, TemplateForm, ReportsState, SettingsState, Api,
     OrderRow, CustomerRow, TemplateRow, InvoiceRow, VersionRow, ItemRow, Kpi, Bar, NameTotal,
-    FilePicker, FileRow, InvoiceDoc, Forms, ItemsState, ItemForm, CatalogRow, BatchRow
+    FilePicker, FileRow, InvoiceDoc, Forms, ItemsState, ItemForm, CatalogRow, BatchRow, BackupState, DriveBackupRow
 } from "../globals.slint";
 import { Backdrop, Btn, Chip, GlassPanel, Icon, Modal } from "../components/widgets.slint";
 import { AuthScreen } from "../screens/auth.slint";
@@ -15,14 +15,14 @@ import { CustomersPage, CustomerDialog } from "../screens/customers.slint";
 import { ItemsPage, ItemEditPage, BatchDialog } from "../screens/items.slint";
 import { TemplatesPage, TemplateEditPage } from "../screens/templates.slint";
 import { ReportsPage } from "../screens/reports.slint";
-import { SettingsPage } from "../screens/settings.slint";
+import { SettingsPage, DriveRestoreDialog, UnlockBackupDialog } from "../screens/settings.slint";
 import { InvoicePreviewScreen } from "../screens/invoice-preview.slint";
 
 export {
     Theme, AppState, AuthState, DashboardState, OrdersState, OrderForm, OrderView, InvoicesState,
     CustomersState, TemplatesState, TemplateForm, ReportsState, SettingsState, Api,
     OrderRow, CustomerRow, TemplateRow, InvoiceRow, VersionRow, ItemRow, Kpi, Bar, NameTotal,
-    FilePicker, FileRow, InvoiceDoc, Forms, ItemsState, ItemForm, CatalogRow, BatchRow
+    FilePicker, FileRow, InvoiceDoc, Forms, ItemsState, ItemForm, CatalogRow, BatchRow, BackupState, DriveBackupRow
 }
 
 struct NavEntry {
@@ -128,18 +128,10 @@ component Sidebar inherits GlassPanel {
             padding: 6px;
             padding-bottom: 22px;
             spacing: 10px;
-            Rectangle {
+            Image {
                 width: 38px;
                 height: 38px;
-                border-radius: self.width / 2;
-                background: Theme.primary;
-                border-width: 1px;
-                border-color: Theme.accent-border;
-                Icon {
-                    source: Icons.invoice;
-                    colorize: Theme.on-primary;
-                    size: 20px;
-                }
+                source: Icons.app;
             }
             VerticalLayout {
                 alignment: center;
@@ -202,18 +194,10 @@ component TopBar inherits Rectangle {
         spacing: 10px;
         VerticalLayout {
             alignment: center;
-            Rectangle {
+            Image {
                 width: 32px;
                 height: 32px;
-                border-radius: self.width / 2;
-                background: Theme.primary;
-                border-width: 1px;
-                border-color: Theme.accent-border;
-                Icon {
-                    source: Icons.invoice;
-                    colorize: Theme.on-primary;
-                    size: 17px;
-                }
+                source: Icons.app;
             }
         }
         Text {
@@ -663,7 +647,7 @@ component Shell inherits Rectangle {
 
 export component MainWindow inherits Window {
     title: "OpenBill";
-    icon: @image-url("../../assets/icons/invoice.svg");
+    icon: Icons.app;
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 360px;
@@ -724,7 +708,8 @@ export component MainWindow inherits Window {
     // dialog closes) so Back keeps working.
     public function reclaim-focus() { keys.focus(); }
     property <bool> any-dialog: CustomersState.dialog-visible || OrderView.generate-visible || ItemForm.batch-visible
-        || FilePicker.visible || InvoiceDoc.visible || AppState.confirm-visible || AppState.more-open;
+        || FilePicker.visible || InvoiceDoc.visible || AppState.confirm-visible || AppState.more-open
+        || BackupState.drive-list-visible || BackupState.unlock-visible;
     changed any-dialog => {
         Forms.dialog-open = self.any-dialog;
         if !self.any-dialog { keys.focus(); }
@@ -768,6 +753,8 @@ export component MainWindow inherits Window {
             if ItemForm.batch-visible: BatchDialog { }
             if OrderView.generate-visible: GenerateInvoiceDialog { }
             if InvoiceDoc.visible: InvoicePreviewScreen { }
+            if BackupState.drive-list-visible: DriveRestoreDialog { }
+            if BackupState.unlock-visible: UnlockBackupDialog { }
             if FilePicker.visible: FilePickerDialog { }
             if AppState.confirm-visible: ConfirmDialog { }
 
