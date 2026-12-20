@@ -1,0 +1,104 @@
+use app_ui::{BiometricDone, BiometricResult, Biometrics};
+use jni::objects::{GlobalRef, JClass, JString, JValue};
+use jni::sys::jint;
+use jni::{JNIEnv, NativeMethod};
+use std::ffi::c_void;
+use std::sync::{Mutex, OnceLock};
+
+use super::{dex, with_env};
+
+const BRIDGE_CLASS: &str = "com.OpenBill.app.BiometricBridge";
+
+static BRIDGE: OnceLock<Option<GlobalRef>> = OnceLock::new();
+static PENDING: Mutex<Option<BiometricDone>> = Mutex::new(None);
+
+pub fn biometrics() -> Biometrics {
+    Biometrics {
+        available,
+        authenticate,
+    }
+}
+
+fn bridge() -> Option<&'static GlobalRef> {
+    BRIDGE
+        .get_or_init(|| {
+            dex::load_class(
+                BRIDGE_CLASS,
+                &[NativeMethod {
+                    name: "onResult".into(),
+                    sig: "(ILjava/lang/String;)V".into(),
+                    fn_ptr: on_result as *mut c_void,
+                }],
+            )
+        })
+        .as_ref()
+}
+
+fn available() -> bool {
+    let Some(class) = bridge() else {
+        return false;
+    };
+    with_env(|env, activity| {
+        env.call_static_method(
+            class,
+            "isAvailable",
+            "(Landroid/app/Activity;)Z",
+            &[JValue::Object(activity)],
+        )?
+        .z()
+    })
+    .unwrap_or(false)
+}
+
+fn authenticate(title: &str, subtitle: &str, cancel: &str, done: BiometricDone) {
+    let Some(class) = bridge() else {
+        done(BiometricResult::Error(
+            "Biometric unlock isn't available on this device.".into(),
+        ));
+        return;
+    };
+    let previous = PENDING.lock().ok().and_then(|mut p| p.replace(done));
+    if let Some(previous) = previous {
+        previous(BiometricResult::Cancelled);
+    }
+
+    let shown = with_env(|env, activity| {
+        let title = env.new_string(title)?;
+        let subtitle = env.new_string(subtitle)?;
+        let cancel = env.new_string(cancel)?;
+        env.call_static_method(
+            class,
+            "authenticate",
+            "(Landroid/app/Activity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+            &[
+                JValue::Object(activity),
+                JValue::Object(&title),
+                JValue::Object(&subtitle),
+                JValue::Object(&cancel),
+            ],
+        )?;
+        Ok(())
+    });
+    if shown.is_none() {
+        finish(BiometricResult::Error(
+            "Couldn't open the biometric prompt. Use your PIN.".into(),
+        ));
+    }
+}
+
+fn finish(result: BiometricResult) {
+    let done = PENDING.lock().ok().and_then(|mut p| p.take());
+    if let Some(done) = done {
+        done(result);
+    }
+}
+
+extern "system" fn on_result(mut env: JNIEnv, _class: JClass, code: jint, message: JString) {
+    let message: String = env.get_string(&message).map(Into::into).unwrap_or_default();
+    finish(match code {
+        0 => BiometricResult::Success,
+        1 => BiometricResult::Cancelled,
+        3 => BiometricResult::Interrupted,
+        _ => BiometricResult::Error(message),
+    });
+}

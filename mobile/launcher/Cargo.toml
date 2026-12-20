@@ -1,0 +1,17 @@
+[package]
+name = "OpenBill-mobile"
+description = "OpenBill for Android and iOS (built with `dx`), and a phone-sized desktop preview"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "OpenBill-mobile"
+path = "src/main.rs"
+
+[dependencies]
+app-mobile = { path = ".." }
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+app-ui = { path = "../../ui", features = ["desktop"] }

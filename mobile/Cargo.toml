@@ -1,0 +1,19 @@
+[package]
+name = "app-mobile"
+description = "OpenBill for Android and iOS: platform glue around the Dioxus UI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+autobins = false
+
+[lib]
+name = "OpenBill"
+
+[dependencies]
+app-core = { path = "../core" }
+app-ui = { path = "../ui", features = ["mobile"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"

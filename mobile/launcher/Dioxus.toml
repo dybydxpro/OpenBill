@@ -1,0 +1,31 @@
+[application]
+name = "OpenBill"
+
+android_main_activity = "android/MainActivity.kt"
+android_min_sdk_version = 26
+
+[bundle]
+identifier = "com.OpenBill.app"
+publisher = "OpenBill"
+icon = ["../ios/Assets.xcassets/AppIcon.appiconset/icon-1024.png"]
+
+[android]
+min_sdk = 26
+target_sdk = 35
+
+[android.raw]
+manifest = """
+<uses-permission android:name="android.permission.USE_BIOMETRIC" />
+<uses-permission android:name="android.permission.USE_FINGERPRINT" android:maxSdkVersion="28" />
+<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+"""
+
+[ios]
+deployment_target = "15.0"
+
+[ios.plist]
+UIFileSharingEnabled = true
+LSSupportsOpeningDocumentsInPlace = true
+CFBundleDisplayName = "OpenBill"

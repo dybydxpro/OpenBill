@@ -1,0 +1,37 @@
+name: OpenBill
+options:
+  bundleIdPrefix: com.OpenBill
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  OpenBill:
+    type: application
+    platform: iOS
+    sources:
+      - path: Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.OpenBill.app
+        PRODUCT_NAME: OpenBill
+        EXECUTABLE_NAME: OpenBill
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Info.plist
+
+        DEVELOPMENT_TEAM: ""
+    postCompileScripts:
+      - name: Build Rust app
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          if [ "$PLATFORM_NAME" = "iphonesimulator" ]; then
+            TARGET=aarch64-apple-ios-sim
+          else
+            TARGET=aarch64-apple-ios
+          fi
+          PROFILE=$([ "$CONFIGURATION" = "Release" ] && echo release || echo debug)
+          FLAG=$([ "$PROFILE" = "release" ] && echo --release || echo "")
+          cd "$SRCROOT/../.."
+          cargo build -p OpenBill-mobile --target "$TARGET" $FLAG
+          cp "target/$TARGET/$PROFILE/OpenBill-mobile" "$TARGET_BUILD_DIR/$EXECUTABLE_PATH"

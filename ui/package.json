@@ -1,0 +1,13 @@
+{
+  "name": "openbill-ui-styles",
+  "private": true,
+  "description": "Compiles tailwind.css into assets/tailwind.out.css, which the UI embeds at build time",
+  "scripts": {
+    "css": "tailwindcss -i tailwind.css -o assets/tailwind.out.css --minify",
+    "css:watch": "tailwindcss -i tailwind.css -o assets/tailwind.out.css --minify --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}
