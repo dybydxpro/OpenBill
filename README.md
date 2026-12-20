@@ -1,7 +1,7 @@
 # OpenBill
 
 Order management and invoicing for small businesses that don't have an ERP.
-Built with Rust, [Slint](https://slint.dev) and SQLite. All data stays on the
+Built with Rust, [Dioxus](https://dioxuslabs.com) and SQLite. All data stays on the
 device.
 
 ## Features
@@ -16,8 +16,8 @@ device.
   prompt, and the PIN always works as well. It can be turned on or off in
   Settings.
 - **Light, dark or system appearance.** Chosen in Settings (default: follow
-  the device). All colours come from one palette file
-  ([ui/ui/palette.slint](ui/ui/palette.slint)).
+  the device). All colours come from one set of theme variables
+  ([ui/tailwind.css](ui/tailwind.css)).
 - **XML invoice templates.** Business details, currency, tax, invoice prefix,
   accent colour and footer text. You can edit a template in a form or as raw
   XML, export it to a `.xml` file, and import it back.
@@ -72,9 +72,9 @@ device.
 | Crate      | Purpose |
 |------------|---------|
 | `core/`    | All business logic, with no UI code, in layers under `core/src/`: `data/` (`DbContext`, migrations, seeding), `models/` (stored entities such as `Customer`, `Order`, `InvoiceTemplate`), `dto/` (form inputs, filters, summaries and reports), `repositories/` (all SQL, crate-private), `middlewares/` (PIN guard and lockout, crate-private), `services/` (`CustomerService`, `OrderService`, `BackupService`, … — the public API) and `libraries/` (money, dates, PDF rendering, backup encryption, Google Drive). Front-ends open a `DbContext` and call the services. |
-| `ui/`      | The Slint UI (`ui/ui/`, the View) and its Rust side (`ui/src/`), shared by every platform and laid out as MVVM: `viewmodels/` (one per screen; they call only `core` services), `services/` (navigation, files, Google Drive, backup jobs), `middlewares/` (Back-key handling, session checks), `libraries/` (mapping core data to Slint rows, background work) and `models/` (shared state and the `Platform` description). `services/FileService.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile (Android uses its system picker for logos and invoice PDFs). |
+| `ui/`      | The Dioxus UI, shared by every platform. It renders in the system WebView (WebView2, Android System WebView, WKWebView) and is laid out as MVVM under `ui/src/`: `views/` (the Dioxus components: shell, widgets, icons and one file per screen in `screens/`), `viewmodels/` (one per screen; they call only `core` services), `bridge/` (shared state, row types and background-task plumbing between views and view-models), `services/` (navigation, files, Google Drive, backup jobs), `middlewares/` (Back-key handling, session checks), `libraries/` (mapping core data to view rows, background work) and `models/` (shared state and the `Platform` description). `services/FileService.rs` holds the platform differences: native dialogs on desktop, an export folder plus an in-app picker on mobile (Android uses its system picker for logos and invoice PDFs). |
 | `desktop/` | Windows, macOS and Linux launcher (`cargo run -p open-billing`). |
-| `mobile/`  | Android and iOS entry points and packaging. See [mobile/README.md](mobile/README.md). |
+| `mobile/`  | Android and iOS entry points and packaging (built with the Dioxus CLI, `dx`). See [mobile/README.md](mobile/README.md). |
 
 Money is stored as integer cents. Order totals are computed as follows:
 subtotal − discount, then tax on the remainder.
@@ -105,9 +105,8 @@ OpenBill_DATA_DIR=./demo-data cargo run -p open-billing
 `cargo run -p app-core --example sample_invoice -- out.pdf` renders a sample
 invoice PDF.
 
-Android builds use cargo-apk (`cd mobile && cargo apk build --release`) and
-need the Android SDK, NDK and a JDK 17; the steps are in
-[mobile/README.md](mobile/README.md#android).
+Android builds use the Dioxus CLI (`dx`) and need the Android SDK, NDK and a
+JDK; the steps are in [mobile/README.md](mobile/README.md#android).
 
 Data location (override with `OpenBill_DATA_DIR`):
 
@@ -193,10 +192,10 @@ defaults shown above, and unknown elements are ignored.
 
 ## Platforms and known limitations
 
-- **Windows, macOS, Linux:** supported by the desktop crate (Slint winit
-  backend, native file dialogs through `rfd`). Only Windows has been run and
+- **Windows, macOS, Linux:** supported by the desktop crate (Dioxus
+  desktop in the system WebView, native file dialogs through `rfd`). Only Windows has been run and
   checked so far.
-- **Android:** built with cargo-apk and run on the Android emulator. See
+- **Android:** built with the Dioxus CLI and run on the Android emulator. See
   [mobile/README.md](mobile/README.md). Files go through an OpenBill folder
   instead of a system share sheet.
 - **iOS:** an XcodeGen project is included in `mobile/ios`, but it hasn't been
